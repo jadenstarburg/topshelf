@@ -81,23 +81,16 @@ final class SmokeTest {
             layout.select(0)
             print("SMOKE hold")
         }
-        // Reproduce a notched screen: give the view a safe area the height of the
-        // notch, first with TopShelf's handling on, then with it off for comparison.
+        // Back to the resting state, with a simulated notch safe area, to check
+        // that the collapsed island's contents sit where they should.
         let notchHeight = model.notch.notchSize.height
         after(delay + 8) {
             self.controller.close()
             self.panel.contentView?.additionalSafeAreaInsets = NSEdgeInsets(top: notchHeight, left: 0, bottom: 0, right: 0)
         }
-        after(delay + 9) { self.snapshot("notch-collapsed") }
-        after(delay + 9.2) { self.controller.peek(tab: .home, seconds: 120) }
-        after(delay + 10.2) { self.snapshot("notch-open") }
-        after(delay + 10.4) {
-            self.controller.close()
-            (self.panel.contentView as? SafeAreaControlling)?.setScreenSafeAreaIgnored(false)
-        }
-        after(delay + 11.4) { self.snapshot("notch-collapsed-unhandled") }
-        after(delay + 11.6) { self.controller.peek(tab: .home, seconds: 120) }
-        after(delay + 12.6) { self.snapshot("notch-open-unhandled") }
+        after(delay + 10) { self.snapshot("notch-collapsed") }
+        after(delay + 10.2) { self.controller.peek(tab: .home, seconds: 120) }
+        after(delay + 12.2) { self.snapshot("notch-open") }
         after(delay + 13) {
             for session in self.model.agents.sessions {
                 print("SMOKE session \(session.id) status=\(session.status.label) activity=\(session.activity)")

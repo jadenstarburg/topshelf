@@ -92,9 +92,9 @@ protocol SafeAreaControlling: AnyObject {
 
 /// The view that hosts the island.
 ///
-/// On a screen with a notch, macOS reports the notch strip as a "safe area" and
-/// SwiftUI moves content out of it. The island lives in exactly that strip, so
-/// the safe area is switched off here; otherwise its contents end up shifted.
+/// On a screen with a notch, macOS reports the notch strip as a "safe area".
+/// The island lives in exactly that strip, so the safe area is switched off
+/// here as a precaution (the root view also ignores it).
 /// It also lets the first click land on a control instead of being swallowed
 /// to focus the window.
 final class FirstMouseHostingView<Content: View>: NSHostingView<Content>, SafeAreaControlling {
@@ -161,7 +161,8 @@ struct NotchRootView: View {
                         .transition(.opacity.animation(.easeOut(duration: 0.1)))
                 }
             }
-            .frame(width: size.width, height: size.height)
+            // Pinned to the top so nothing oversized can ever shift the contents.
+            .frame(width: size.width, height: size.height, alignment: .top)
             .clipShape(shape)
             .overlay {
                 if state.isDropTargeted, !state.dragChooser {
@@ -205,17 +206,21 @@ struct IslandBackground: View {
             shape.fill(Theme.island)
                 .opacity(open ? 0 : 1)
             // The cap: black behind the tab strip, fading into the glass below.
-            VStack(spacing: 0) {
-                Theme.island.frame(height: capHeight + 4)
-                LinearGradient(
-                    colors: [Theme.island, Theme.island.opacity(0)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 18)
-                Spacer(minLength: 0)
+            // Only present while open: it is taller than the collapsed island,
+            // and a child that doesn't fit would drag the whole layout upward.
+            if open {
+                VStack(spacing: 0) {
+                    Theme.island.frame(height: capHeight + 4)
+                    LinearGradient(
+                        colors: [Theme.island, Theme.island.opacity(0)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 18)
+                    Spacer(minLength: 0)
+                }
+                .transition(.opacity)
             }
-            .opacity(open ? 1 : 0)
         }
     }
 }
