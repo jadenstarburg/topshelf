@@ -128,6 +128,18 @@ final class SmokeTest {
         model.shelf.add(urls: [Bundle.main.bundleURL, Bundle.main.bundleURL.appendingPathComponent("Contents/Info.plist")])
         model.timer.start()
 
+        let today = Calendar.current.startOfDay(for: Date())
+        model.reminders.usesSampleData = true
+        model.reminders.access = .granted
+        model.reminders.items = RemindersModel.sorted([
+            ReminderItem(id: "r1", title: "Send invoice", due: today.addingTimeInterval(-86_400), hasTime: false, list: "Work", color: .systemBlue),
+            ReminderItem(id: "r2", title: "Pick up packet", due: Date().addingTimeInterval(3 * 3600), hasTime: true, list: "Personal", color: .systemOrange),
+            ReminderItem(id: "r3", title: "Book hotel for race weekend", due: today.addingTimeInterval(3 * 86_400), hasTime: false, list: "Personal", color: .systemOrange),
+            ReminderItem(id: "r4", title: "Renew library card", due: nil, hasTime: false, list: "Personal", color: .systemGreen),
+        ])
+        let parsed = RemindersModel.parse("call the vet tomorrow at 3pm")
+        print("SMOKE reminder-parse title=\(parsed.title) due=\(parsed.due.map { "\($0)" } ?? "nil") hasTime=\(parsed.hasTime)")
+
         let earlier = Date().addingTimeInterval(-900)
         model.inbox.loadSample(
             conversations: [

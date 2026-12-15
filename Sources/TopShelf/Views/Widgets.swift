@@ -433,3 +433,116 @@ struct DropChooser: View {
         .contentShape(shape)
     }
 }
+
+// MARK: - Reminders
+
+struct RemindersWidget: View {
+    @ObservedObject var state: NotchState
+    @ObservedObject var reminders: RemindersModel
+    let size: WidgetSize
+
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        switch reminders.access {
+        case .granted:
+            list
+        case .unknown:
+            prompt("Show your reminders here", button: "Allow access", action: reminders.requestAccess)
+        case .denied:
+            prompt("Reminders access is off", button: "Open Privacy Settings", action: reminders.openPrivacySettings)
+        }
+    }
+
+    private func prompt(_ text: String, button: String, action: @escaping () -> Void) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: "checklist")
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(Theme.tertiary)
+            Text(text)
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.secondary)
+                .multilineTextAlignment(.center)
+            PillButton(title: button, action: action)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var list: some View {
+        VStack(spacing: 5) {
+            if reminders.items.isEmpty {
+                VStack(spacing: 5) {
+                    Image(systemName: "checkmark.circle")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(Theme.tertiary)
+                    Text("All done")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(reminders.items) { item in
+                                row(item, now: context.date)
+                            }
+                        }
+                    }
+                }
+            }
+            if size != .small {
+                TextField("Add: \"call vet tomorrow 3pm\"", text: $draft)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 11))
+                    .focused($focused)
+                    .onSubmit(add)
+                    .padding(.horizontal, 8)
+                    .frame(height: 24)
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+        }
+        // Keep the island open while a reminder is half-typed.
+        .onChange(of: draft) { _, _ in updateLock() }
+        .onChange(of: focused) { _, _ in updateLock() }
+        .onDisappear { state.setLock("reminder", false) }
+    }
+
+    private func row(_ item: ReminderItem, now: Date) -> some View {
+        let overdue = item.isOverdue(at: now)
+        return HStack(spacing: 7) {
+            Button {
+                reminders.complete(item)
+            } label: {
+                Circle()
+                    .strokeBorder(Color(nsColor: item.color), lineWidth: 1.5)
+                    .frame(width: 14, height: 14)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Mark as done")
+            Text(item.title)
+                .font(.system(size: 12))
+                .lineLimit(1)
+            Spacer(minLength: 2)
+            if let label = item.dueLabel(at: now) {
+                Text(label)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(overdue ? Theme.danger : Theme.tertiary)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+    }
+
+    private func updateLock() {
+        state.setLock("reminder", focused && !draft.isEmpty)
+    }
+
+    private func add() {
+        guard draft.nonEmpty != nil else { return }
+        if reminders.add(draft) { draft = "" }
+        updateLock()
+    }
+}

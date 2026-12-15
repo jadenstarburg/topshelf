@@ -2,7 +2,8 @@
 
 A notch dashboard for macOS that you own and can change. Touch the notch with the pointer and it opens; move away and it closes.
 
-- **Home widgets**: pages of widgets you arrange yourself. Ships with Now Playing, Calendar, Agents, Timer, Weather and a file Shelf.
+- **Home widgets**: pages of widgets you arrange yourself. Ships with Now Playing, Calendar, Reminders, Agents, Inbox, Timer, Weather and a file Shelf.
+- **Reminders**: your open reminders from the Reminders app, soonest first. Click the circle to check one off; type in the box to add one, and a date in the text ("call the vet tomorrow at 3pm") becomes the due date.
 - **Now playing** from any app (Spotify, Music, browser tabs, podcasts), with artwork, scrubbing and transport controls.
 - **Calendar**: what's next today, a countdown, and a Join button for Zoom / Meet / Teams links.
 - **Image tools**: drop images on the notch to convert format, resize, squeeze under a file size, or remove the background.

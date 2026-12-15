@@ -17,6 +17,7 @@ final class AppModel {
     let weather = WeatherModel()
     let shelf = ShelfModel()
     let inbox = InboxModel()
+    let reminders = RemindersModel()
     let hookServer = HookServer()
 
     weak var controller: NotchController?
@@ -62,6 +63,7 @@ final class AppModel {
         agents.start()
         // The smoke test must not trigger a system permission dialog.
         calendar.start(requestIfNeeded: !smokeTest)
+        reminders.start(requestIfNeeded: !smokeTest)
 
         notch.$isOpen
             .removeDuplicates()

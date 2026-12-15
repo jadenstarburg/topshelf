@@ -28,6 +28,10 @@
     <string>TopShelf shows your upcoming events in the notch.</string>
     <key>NSCalendarsUsageDescription</key>
     <string>TopShelf shows your upcoming events in the notch.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>TopShelf shows your reminders in the notch and lets you check them off or add new ones.</string>
+    <key>NSRemindersUsageDescription</key>
+    <string>TopShelf shows your reminders in the notch and lets you check them off or add new ones.</string>
     <key>NSAppleEventsUsageDescription</key>
     <string>TopShelf sends your replies to coding agents in Terminal or iTerm, sends your text replies through Messages, and can control Spotify and Music.</string>
     <key>NSContactsUsageDescription</key>

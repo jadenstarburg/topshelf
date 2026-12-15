@@ -122,6 +122,8 @@ struct WidgetHost: View {
             AgentsWidget(state: state, agents: model.agents, size: slot.size)
         case .inbox:
             InboxWidget(state: state, inbox: model.inbox)
+        case .reminders:
+            RemindersWidget(state: state, reminders: model.reminders, size: slot.size)
         case .timer:
             TimerWidget(timer: model.timer, size: slot.size)
         case .weather:

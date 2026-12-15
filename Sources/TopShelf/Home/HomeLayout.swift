@@ -6,7 +6,7 @@ import Foundation
 ///   2. draw it in `WidgetHost.content` (Views/HomeView.swift).
 /// It then appears in the "Add widget" menu automatically.
 enum WidgetKind: String, Codable, CaseIterable, Identifiable {
-    case music, calendar, agents, inbox, timer, weather, shelf
+    case music, calendar, agents, inbox, reminders, timer, weather, shelf
 
     var id: String { rawValue }
 
@@ -16,6 +16,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .calendar: return "Calendar"
         case .agents: return "Agents"
         case .inbox: return "Inbox"
+        case .reminders: return "Reminders"
         case .timer: return "Timer"
         case .weather: return "Weather"
         case .shelf: return "Shelf"
@@ -28,6 +29,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .calendar: return "calendar"
         case .agents: return "terminal.fill"
         case .inbox: return "bell.fill"
+        case .reminders: return "checklist"
         case .timer: return "timer"
         case .weather: return "cloud.sun.fill"
         case .shelf: return "tray.full.fill"
@@ -41,6 +43,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .calendar: return [.large, .medium]
         case .agents: return [.medium, .large, .small]
         case .inbox: return [.medium, .large, .small]
+        case .reminders: return [.medium, .large, .small]
         case .timer: return [.medium, .small]
         case .weather: return [.medium, .small, .large]
         case .shelf: return [.medium, .large, .small]
@@ -104,6 +107,7 @@ final class HomeLayout: ObservableObject {
                 WidgetSlot(kind: .agents, size: .medium),
             ]),
             HomePage(name: "Tools", slots: [
+                WidgetSlot(kind: .reminders, size: .medium),
                 WidgetSlot(kind: .timer, size: .medium),
                 WidgetSlot(kind: .weather, size: .medium),
                 WidgetSlot(kind: .shelf, size: .large),
@@ -119,6 +123,28 @@ final class HomeLayout: ObservableObject {
         } else {
             pages = HomeLayout.defaultPages
         }
+        introduce(.reminders)
+    }
+
+    /// Places a widget that didn't exist when your layout was saved, once.
+    /// After that it's yours to move or remove like any other.
+    private func introduce(_ kind: WidgetKind) {
+        let flag = "homeLayout.introduced.\(kind.rawValue)"
+        guard !UserDefaults.standard.bool(forKey: flag) else { return }
+        UserDefaults.standard.set(true, forKey: flag)
+        guard !pages.contains(where: { page in page.slots.contains(where: { $0.kind == kind }) }) else { return }
+        let slot = WidgetSlot(kind: kind, size: kind.sizes[0])
+        for index in pages.indices {
+            var trial = pages[index]
+            trial.slots.append(slot)
+            if units(of: trial) <= HomeLayout.maxUnits {
+                pages[index] = trial
+                save()
+                return
+            }
+        }
+        pages.append(HomePage(name: kind.title, slots: [slot]))
+        save()
     }
 
     private func save() {
