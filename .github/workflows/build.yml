@@ -53,6 +53,10 @@ jobs:
           echo "decision: $DECISION"
           echo "$DECISION" | grep -q '"behavior":"allow"'
           echo '{"session_id":"ci-3","hook_event_name":"PermissionRequest","cwd":"/tmp/api-server","tool_name":"Bash","tool_input":{"command":"rm -rf node_modules && npm install"}}' | "$HOOK" claude > /dev/null &
+          # A real screen capture while the island is held open (shows the glass over the desktop).
+          for i in $(seq 1 240); do grep -q "SMOKE hold" smoke.log && break; sleep 0.25; done
+          sleep 1.5
+          screencapture -x smoke/screen.png || echo "screencapture unavailable"
           wait $APP_PID || true
           cat smoke.log
           grep -q SMOKE_OK smoke.log

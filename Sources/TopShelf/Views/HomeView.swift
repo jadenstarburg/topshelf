@@ -1,25 +1,215 @@
 import AppKit
 import SwiftUI
 
-/// Home tab: music on the left, calendar on the right, agents along the bottom.
+/// Home tab: pages of widgets. The layout lives in `HomeLayout`; this file draws it.
 struct HomeView: View {
     @ObservedObject var state: NotchState
-    @ObservedObject var nowPlaying: NowPlayingModel
-    @ObservedObject var calendar: CalendarModel
+    @ObservedObject var layout: HomeLayout
     @ObservedObject var agents: AgentStore
+    let model: AppModel
+
+    private let spacing: CGFloat = 8
 
     var body: some View {
-        VStack(spacing: 10) {
-            HStack(alignment: .top, spacing: 16) {
-                NowPlayingView(model: nowPlaying)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1)
-                CalendarView(model: calendar)
-                    .frame(width: 270)
-                    .frame(maxHeight: .infinity, alignment: .top)
+        VStack(spacing: spacing) {
+            if let page = layout.currentPage {
+                if page.slots.isEmpty {
+                    emptyPage
+                } else {
+                    GeometryReader { proxy in
+                        row(for: page, width: proxy.size.width)
+                    }
+                    .id(page.id)
+                    .transition(.opacity)
+                }
             }
-            if !agents.sessions.isEmpty {
+            if layout.editing {
+                EditBar(layout: layout)
+            } else if showsAgentStrip {
                 AgentStrip(state: state, agents: agents)
+            }
+        }
+        .animation(.easeOut(duration: 0.18), value: layout.pageIndex)
+        .animation(.easeOut(duration: 0.18), value: layout.pages)
+    }
+
+    /// The strip is a fallback glance at agents on pages without the Agents widget.
+    private var showsAgentStrip: Bool {
+        guard !agents.sessions.isEmpty, let page = layout.currentPage else { return false }
+        return !page.slots.contains(where: { $0.kind == .agents })
+    }
+
+    private func row(for page: HomePage, width: CGFloat) -> some View {
+        let columns = layout.columns(for: page)
+        let units = max(columns.reduce(0) { $0 + $1.units }, 1)
+        let unit = max(0, width - spacing * CGFloat(max(columns.count - 1, 0))) / units
+        return HStack(alignment: .top, spacing: spacing) {
+            ForEach(columns) { column in
+                VStack(spacing: spacing) {
+                    ForEach(column.slots) { slot in
+                        WidgetHost(slot: slot, state: state, layout: layout, model: model)
+                    }
+                    // A lone small widget keeps its half height.
+                    if column.slots.count == 1, column.slots[0].size == .small {
+                        Color.clear
+                    }
+                }
+                .frame(width: unit * column.units)
+            }
+        }
+    }
+
+    private var emptyPage: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "square.grid.2x2")
+                .font(.system(size: 24, weight: .medium))
+                .foregroundStyle(Theme.tertiary)
+            Text("This page is empty")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Theme.secondary)
+            if !layout.editing {
+                PillButton(title: "Add widgets", symbol: "plus") { layout.editing = true }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Frames one widget and, in edit mode, lays the move / resize / remove controls over it.
+struct WidgetHost: View {
+    let slot: WidgetSlot
+    @ObservedObject var state: NotchState
+    @ObservedObject var layout: HomeLayout
+    let model: AppModel
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        content
+            .padding(10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Theme.widget, in: shape)
+            .overlay {
+                if layout.editing { editOverlay.background(Color.black.opacity(0.6), in: shape) }
+            }
+            .clipShape(shape)
+    }
+
+    /// The one place that maps a widget kind to its view.
+    @ViewBuilder private var content: some View {
+        switch slot.kind {
+        case .music:
+            NowPlayingView(model: model.nowPlaying, size: slot.size)
+        case .calendar:
+            CalendarView(model: model.calendar, size: slot.size)
+        case .agents:
+            AgentsWidget(state: state, agents: model.agents, size: slot.size)
+        case .timer:
+            TimerWidget(timer: model.timer, size: slot.size)
+        case .weather:
+            WeatherWidget(weather: model.weather, prefs: Prefs.shared, size: slot.size)
+        case .shelf:
+            ShelfWidget(shelf: model.shelf, size: slot.size) { item in
+                model.images.add(urls: [item.url])
+                state.tab = .images
+            }
+        }
+    }
+
+    private var editOverlay: some View {
+        VStack(spacing: 6) {
+            Label(slot.kind.title, systemImage: slot.kind.symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .lineLimit(1)
+            HStack(spacing: 2) {
+                IconButton(symbol: "chevron.left", size: 11, help: "Move left") { layout.move(slot.id, by: -1) }
+                if slot.kind.sizes.count > 1 {
+                    PillButton(title: slot.size.label) { layout.cycleSize(slot.id) }
+                        .help("Change size")
+                }
+                IconButton(symbol: "chevron.right", size: 11, help: "Move right") { layout.move(slot.id, by: 1) }
+                IconButton(symbol: "trash", size: 11, tint: Theme.danger, help: "Remove") { layout.remove(slot.id) }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Shown under the widgets while editing: add widgets and manage pages.
+struct EditBar: View {
+    @ObservedObject var layout: HomeLayout
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Menu {
+                ForEach(WidgetKind.allCases) { kind in
+                    Button {
+                        layout.add(kind)
+                    } label: {
+                        Label(kind.title, systemImage: kind.symbol)
+                    }
+                    .disabled(!layout.canAdd(kind))
+                }
+            } label: {
+                Label("Add widget", systemImage: "plus")
+                    .font(.system(size: 11, weight: .medium))
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+
+            Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 14)
+
+            TextField("Page name", text: Binding(
+                get: { layout.currentPage?.name ?? "" },
+                set: { layout.renameCurrentPage($0) }
+            ))
+            .textFieldStyle(.plain)
+            .font(.system(size: 11))
+            .padding(.horizontal, 8)
+            .frame(width: 110, height: 22)
+            .background(Theme.card, in: Capsule())
+
+            PillButton(title: "New page", symbol: "plus.rectangle.on.rectangle", action: layout.addPage)
+            if layout.pages.count > 1 {
+                PillButton(title: "Delete page", symbol: "trash", action: layout.deleteCurrentPage)
+            }
+            Spacer(minLength: 4)
+            PillButton(title: "Done", symbol: "checkmark", tint: Theme.accent) { layout.editing = false }
+        }
+        .frame(height: 26)
+    }
+}
+
+/// Page names in the header, plus the button that toggles edit mode.
+struct HomePager: View {
+    @ObservedObject var layout: HomeLayout
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(layout.pages.enumerated()), id: \.element.id) { index, page in
+                let selected = index == layout.pageIndex
+                Button {
+                    layout.select(index)
+                } label: {
+                    Text(page.name.isEmpty ? "Page \(index + 1)" : page.name)
+                        .font(.system(size: 10, weight: .semibold))
+                        .lineLimit(1)
+                        .foregroundStyle(selected ? Color.white : Theme.tertiary)
+                        .padding(.horizontal, 8)
+                        .frame(height: 20)
+                        .frame(maxWidth: 76)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .background(selected ? Theme.cardStrong : Color.clear, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            IconButton(
+                symbol: layout.editing ? "checkmark.circle.fill" : "slider.horizontal.3",
+                size: 11,
+                tint: layout.editing ? Theme.accent : Theme.secondary,
+                help: layout.editing ? "Done editing" : "Edit widgets and pages"
+            ) {
+                layout.editing.toggle()
             }
         }
     }
@@ -29,43 +219,14 @@ struct HomeView: View {
 
 struct NowPlayingView: View {
     @ObservedObject var model: NowPlayingModel
+    var size: WidgetSize = .large
 
     var body: some View {
         if let track = model.track {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top, spacing: 14) {
-                    Button(action: model.openPlayer) {
-                        ArtworkView(image: model.artwork, size: 104, corner: 14)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Open the player")
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(track.title)
-                            .font(.system(size: 15, weight: .semibold))
-                            .lineLimit(2)
-                        if !track.artist.isEmpty {
-                            Text(track.artist)
-                                .font(.system(size: 12))
-                                .foregroundStyle(Theme.secondary)
-                                .lineLimit(1)
-                        }
-                        if !track.album.isEmpty {
-                            Text(track.album)
-                                .font(.system(size: 11))
-                                .foregroundStyle(Theme.tertiary)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 4)
-                        HStack(spacing: 14) {
-                            IconButton(symbol: "backward.fill", size: 15, help: "Previous", action: model.previous)
-                            IconButton(symbol: track.isPlaying ? "pause.fill" : "play.fill", size: 22, help: "Play / Pause", action: model.togglePlayPause)
-                            IconButton(symbol: "forward.fill", size: 15, help: "Next", action: model.next)
-                        }
-                    }
-                    .frame(height: 104, alignment: .topLeading)
-                }
-                PlaybackBar(model: model, track: track)
+            if size == .large {
+                wide(track)
+            } else {
+                narrow(track)
             }
         } else {
             VStack(spacing: 8) {
@@ -78,9 +239,76 @@ struct NowPlayingView: View {
                 Text("Start music or a video in any app")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.tertiary)
+                    .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    private func artworkButton(_ side: CGFloat) -> some View {
+        Button(action: model.openPlayer) {
+            ArtworkView(image: model.artwork, size: side, corner: 12)
+        }
+        .buttonStyle(.plain)
+        .help("Open the player")
+    }
+
+    private func titles(_ track: Track, alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 2) {
+            Text(track.title)
+                .font(.system(size: 14, weight: .semibold))
+                .lineLimit(2)
+                .multilineTextAlignment(alignment == .center ? .center : .leading)
+            if !track.artist.isEmpty {
+                Text(track.artist)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.secondary)
+                    .lineLimit(1)
+            }
+            if !track.album.isEmpty, alignment != .center {
+                Text(track.album)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.tertiary)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private func controls(_ track: Track) -> some View {
+        HStack(spacing: 12) {
+            IconButton(symbol: "backward.fill", size: 14, help: "Previous", action: model.previous)
+            IconButton(symbol: track.isPlaying ? "pause.fill" : "play.fill", size: 21, help: "Play / Pause", action: model.togglePlayPause)
+            IconButton(symbol: "forward.fill", size: 14, help: "Next", action: model.next)
+        }
+    }
+
+    /// Artwork beside the text: used when the widget is large.
+    private func wide(_ track: Track) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                artworkButton(100)
+                VStack(alignment: .leading, spacing: 4) {
+                    titles(track, alignment: .leading)
+                    Spacer(minLength: 2)
+                    controls(track)
+                }
+                .frame(height: 100, alignment: .topLeading)
+            }
+            PlaybackBar(model: model, track: track)
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// Everything stacked and centred: used when the widget is medium.
+    private func narrow(_ track: Track) -> some View {
+        VStack(spacing: 7) {
+            artworkButton(84)
+            titles(track, alignment: .center)
+            controls(track)
+            PlaybackBar(model: model, track: track)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -149,6 +377,7 @@ struct PlaybackBar: View {
 
 struct CalendarView: View {
     @ObservedObject var model: CalendarModel
+    var size: WidgetSize = .large
 
     var body: some View {
         switch model.access {
@@ -219,7 +448,7 @@ struct CalendarView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, event in
-                    EventRow(event: event, now: now, prominent: index == 0 && !today.isEmpty)
+                    EventRow(event: event, now: now, prominent: index == 0 && !today.isEmpty, compact: size != .large)
                 }
                 Spacer(minLength: 0)
             }
@@ -231,6 +460,7 @@ struct EventRow: View {
     let event: CalEvent
     let now: Date
     let prominent: Bool
+    var compact = false
 
     private var timing: String {
         if event.start <= now {
@@ -259,7 +489,7 @@ struct EventRow: View {
                 HStack(spacing: 4) {
                     Text(timing)
                         .foregroundStyle(soon ? Theme.attention : Theme.secondary)
-                    if prominent {
+                    if prominent, !compact {
                         Text("· \(event.start.formatted(date: .omitted, time: .shortened))–\(event.end.formatted(date: .omitted, time: .shortened))")
                             .foregroundStyle(Theme.tertiary)
                     }
@@ -269,7 +499,7 @@ struct EventRow: View {
             }
             Spacer(minLength: 4)
             if let url = event.joinURL, soon || prominent {
-                PillButton(title: "Join", symbol: "video.fill", tint: Theme.accent) {
+                PillButton(title: compact ? "" : "Join", symbol: "video.fill", tint: Theme.accent) {
                     NSWorkspace.shared.open(url)
                 }
             }

@@ -41,6 +41,8 @@ final class NotchState: ObservableObject {
     @Published var notchSize = CGSize(width: 200, height: 32)
     @Published var hasNotch = false
     @Published var isDropTargeted = false
+    /// A file is being dragged over the island: show the "shelf or convert" drop targets.
+    @Published var dragChooser = false
 
     /// Reasons the island must stay open even if the pointer leaves
     /// (e.g. a half-typed reply). Not published: only the controller reads it.
@@ -60,6 +62,8 @@ final class NotchController: NSObject {
     var showsEars: () -> Bool = { false }
     /// Called right before opening so the app can pick the most useful tab.
     var willOpen: (_ dragging: Bool) -> Void = { _ in }
+    /// Two-finger horizontal swipe over the open island: -1 = previous, +1 = next.
+    var onSwipe: (Int) -> Void = { _ in }
 
     private var monitors: [Any] = []
     private var openWork: DispatchWorkItem?
@@ -67,6 +71,10 @@ final class NotchController: NSObject {
     private var timer: Timer?
     private var screenFrame = CGRect.zero
     private var peekUntil = Date.distantPast
+    private var swipeDistance: CGFloat = 0
+    private var swipeConsumed = false
+    private var lastSwipe = Date.distantPast
+    private var dragIdleTicks = 0
 
     init(state: NotchState, panel: NotchPanel) {
         self.state = state
@@ -97,6 +105,13 @@ final class NotchController: NSObject {
             return event
         }) {
             monitors.append(local)
+        }
+
+        if let scroll = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel, handler: { [weak self] event in
+            self?.scrolled(event)
+            return event
+        }) {
+            monitors.append(scroll)
         }
 
         // Safety net: re-evaluate a few times a second in case an event was missed
@@ -177,6 +192,42 @@ final class NotchController: NSObject {
 
     @objc private func tick() {
         pointerMoved()
+        // A drag that ended without a drop: put the normal content back.
+        if state.dragChooser {
+            if NSEvent.pressedMouseButtons & 1 == 0 {
+                dragIdleTicks += 1
+                if dragIdleTicks >= 2 { state.dragChooser = false }
+            } else {
+                dragIdleTicks = 0
+            }
+        } else {
+            dragIdleTicks = 0
+        }
+    }
+
+    /// Turns a horizontal trackpad swipe (or shift-scroll) into a single page flip.
+    private func scrolled(_ event: NSEvent) {
+        guard state.isOpen, state.tab == .home else { return }
+        // Ignore the coasting that follows a swipe.
+        guard event.momentumPhase.isEmpty else { return }
+        if event.phase.contains(.began) {
+            swipeDistance = 0
+            swipeConsumed = false
+        }
+        guard abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) else { return }
+        swipeDistance += event.scrollingDeltaX
+        let hasGesturePhases = !event.phase.isEmpty
+        if hasGesturePhases {
+            guard !swipeConsumed, abs(swipeDistance) > 36 else { return }
+            swipeConsumed = true
+        } else {
+            // A plain mouse wheel has no gesture phases; rate-limit instead.
+            guard abs(swipeDistance) > 4, Date().timeIntervalSince(lastSwipe) > 0.45 else { return }
+            lastSwipe = Date()
+        }
+        // Content follows the fingers: swiping left brings in the next page.
+        onSwipe(swipeDistance < 0 ? 1 : -1)
+        swipeDistance = 0
     }
 
     private func pointerMoved() {
@@ -251,6 +302,7 @@ final class NotchController: NSObject {
         guard state.isOpen else { return }
         state.isOpen = false
         state.isDropTargeted = false
+        state.dragChooser = false
         panel.ignoresMouseEvents = true
         if panel.isKeyWindow {
             // Hand keyboard focus back to whatever app was in front.

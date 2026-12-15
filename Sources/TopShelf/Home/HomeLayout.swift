@@ -1,0 +1,264 @@
+import Combine
+import Foundation
+
+/// Every widget the Home tab can show. To add a new one:
+///   1. add a case here (title, symbol, sizes),
+///   2. draw it in `WidgetHost.content` (Views/HomeView.swift).
+/// It then appears in the "Add widget" menu automatically.
+enum WidgetKind: String, Codable, CaseIterable, Identifiable {
+    case music, calendar, agents, timer, weather, shelf
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .music: return "Now Playing"
+        case .calendar: return "Calendar"
+        case .agents: return "Agents"
+        case .timer: return "Timer"
+        case .weather: return "Weather"
+        case .shelf: return "Shelf"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .music: return "music.note"
+        case .calendar: return "calendar"
+        case .agents: return "terminal.fill"
+        case .timer: return "timer"
+        case .weather: return "cloud.sun.fill"
+        case .shelf: return "tray.full.fill"
+        }
+    }
+
+    /// Sizes this widget supports; the first is what you get when adding it.
+    var sizes: [WidgetSize] {
+        switch self {
+        case .music: return [.large, .medium]
+        case .calendar: return [.large, .medium]
+        case .agents: return [.medium, .large, .small]
+        case .timer: return [.medium, .small]
+        case .weather: return [.medium, .small, .large]
+        case .shelf: return [.medium, .large, .small]
+        }
+    }
+}
+
+/// small = half height (two stack in one column), medium = full height,
+/// large = full height and wider.
+enum WidgetSize: String, Codable {
+    case small, medium, large
+
+    var label: String {
+        switch self {
+        case .small: return "Small"
+        case .medium: return "Medium"
+        case .large: return "Large"
+        }
+    }
+
+    /// Relative column width.
+    var units: CGFloat { self == .large ? 3 : 2 }
+}
+
+struct WidgetSlot: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var kind: WidgetKind
+    var size: WidgetSize
+}
+
+struct HomePage: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var name: String
+    var slots: [WidgetSlot]
+}
+
+/// One vertical strip of the page: a single widget, or two small ones stacked.
+struct WidgetColumn: Identifiable {
+    let id: UUID
+    var slots: [WidgetSlot]
+    var units: CGFloat
+}
+
+/// Which widgets are on which Home page, in what order and size. Saved automatically.
+final class HomeLayout: ObservableObject {
+    @Published var pages: [HomePage] {
+        didSet { save() }
+    }
+    @Published var pageIndex = 0
+    @Published var editing = false
+
+    /// How much fits on one page (sum of column units).
+    static let maxUnits: CGFloat = 9
+    private static let key = "homeLayout.v1"
+
+    static var defaultPages: [HomePage] {
+        [
+            HomePage(name: "Now", slots: [
+                WidgetSlot(kind: .music, size: .large),
+                WidgetSlot(kind: .calendar, size: .large),
+            ]),
+            HomePage(name: "Tools", slots: [
+                WidgetSlot(kind: .timer, size: .medium),
+                WidgetSlot(kind: .weather, size: .medium),
+                WidgetSlot(kind: .shelf, size: .large),
+            ]),
+        ]
+    }
+
+    init() {
+        if let data = UserDefaults.standard.data(forKey: HomeLayout.key),
+           let saved = try? JSONDecoder().decode([HomePage].self, from: data),
+           !saved.isEmpty {
+            pages = saved
+        } else {
+            pages = HomeLayout.defaultPages
+        }
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(pages) {
+            UserDefaults.standard.set(data, forKey: HomeLayout.key)
+        }
+    }
+
+    var currentPage: HomePage? {
+        pages.indices.contains(pageIndex) ? pages[pageIndex] : pages.first
+    }
+
+    private var currentIndex: Int? {
+        if pages.indices.contains(pageIndex) { return pageIndex }
+        return pages.isEmpty ? nil : 0
+    }
+
+    // MARK: - Pages
+
+    func select(_ index: Int) {
+        guard pages.indices.contains(index) else { return }
+        pageIndex = index
+    }
+
+    /// Next (+1) or previous (-1) page; stops at the ends.
+    func go(by delta: Int) {
+        select(min(max(pageIndex + delta, 0), pages.count - 1))
+    }
+
+    func addPage() {
+        pages.append(HomePage(name: "Page \(pages.count + 1)", slots: []))
+        pageIndex = pages.count - 1
+    }
+
+    func deleteCurrentPage() {
+        guard pages.count > 1, let index = currentIndex else { return }
+        pages.remove(at: index)
+        pageIndex = min(index, pages.count - 1)
+    }
+
+    func renameCurrentPage(_ name: String) {
+        guard let index = currentIndex else { return }
+        pages[index].name = String(name.prefix(14))
+    }
+
+    func resetToDefaults() {
+        pages = HomeLayout.defaultPages
+        pageIndex = 0
+    }
+
+    // MARK: - Widgets
+
+    func units(of page: HomePage) -> CGFloat {
+        columns(for: page).reduce(0) { $0 + $1.units }
+    }
+
+    func canAdd(_ kind: WidgetKind) -> Bool {
+        guard let page = currentPage else { return false }
+        if page.slots.contains(where: { $0.kind == kind }) { return false }
+        var trial = page
+        trial.slots.append(WidgetSlot(kind: kind, size: smallestSize(of: kind)))
+        return units(of: trial) <= HomeLayout.maxUnits
+    }
+
+    private func smallestSize(of kind: WidgetKind) -> WidgetSize {
+        if kind.sizes.contains(.small) { return .small }
+        if kind.sizes.contains(.medium) { return .medium }
+        return .large
+    }
+
+    func add(_ kind: WidgetKind) {
+        guard let index = currentIndex, canAdd(kind) else { return }
+        // Prefer the widget's default size; shrink if the page is nearly full.
+        for size in kind.sizes {
+            var trial = pages[index]
+            trial.slots.append(WidgetSlot(kind: kind, size: size))
+            if units(of: trial) <= HomeLayout.maxUnits {
+                pages[index] = trial
+                return
+            }
+        }
+    }
+
+    func remove(_ slotID: UUID) {
+        guard let index = currentIndex else { return }
+        pages[index].slots.removeAll { $0.id == slotID }
+    }
+
+    func move(_ slotID: UUID, by delta: Int) {
+        guard let index = currentIndex,
+              let from = pages[index].slots.firstIndex(where: { $0.id == slotID }) else { return }
+        let to = from + delta
+        guard pages[index].slots.indices.contains(to) else { return }
+        pages[index].slots.swapAt(from, to)
+    }
+
+    /// Steps through the sizes the widget supports, skipping any that would overflow the page.
+    func cycleSize(_ slotID: UUID) {
+        guard let index = currentIndex,
+              let position = pages[index].slots.firstIndex(where: { $0.id == slotID }) else { return }
+        let slot = pages[index].slots[position]
+        let sizes = slot.kind.sizes
+        guard let current = sizes.firstIndex(of: slot.size) else { return }
+        for step in 1..<max(sizes.count, 2) {
+            let candidate = sizes[(current + step) % sizes.count]
+            var trial = pages[index]
+            trial.slots[position].size = candidate
+            if units(of: trial) <= HomeLayout.maxUnits {
+                pages[index] = trial
+                return
+            }
+        }
+    }
+
+    /// Shows the page that has `kind`, adding the widget somewhere if no page has it yet.
+    func reveal(_ kind: WidgetKind) {
+        if let index = pages.firstIndex(where: { page in page.slots.contains(where: { $0.kind == kind }) }) {
+            pageIndex = index
+            return
+        }
+        for index in pages.indices {
+            pageIndex = index
+            if canAdd(kind) {
+                add(kind)
+                return
+            }
+        }
+        pages.append(HomePage(name: kind.title, slots: [WidgetSlot(kind: kind, size: kind.sizes[0])]))
+        pageIndex = pages.count - 1
+    }
+
+    /// Packs a page into columns: consecutive small widgets pair up and stack.
+    func columns(for page: HomePage) -> [WidgetColumn] {
+        var columns: [WidgetColumn] = []
+        for slot in page.slots {
+            if slot.size == .small,
+               let last = columns.last,
+               last.slots.count == 1,
+               last.slots[0].size == .small {
+                columns[columns.count - 1].slots.append(slot)
+            } else {
+                columns.append(WidgetColumn(id: slot.id, slots: [slot], units: slot.size.units))
+            }
+        }
+        return columns
+    }
+}

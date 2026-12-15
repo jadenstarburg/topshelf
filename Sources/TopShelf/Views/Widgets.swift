@@ -1,0 +1,420 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+// Widgets that only exist on the Home tab. Each takes the models it needs plus
+// the `WidgetSize` it was given, and decides for itself how much to show.
+
+// MARK: - Agents
+
+struct AgentsWidget: View {
+    @ObservedObject var state: NotchState
+    @ObservedObject var agents: AgentStore
+    let size: WidgetSize
+
+    var body: some View {
+        if agents.sessions.isEmpty {
+            VStack(spacing: 6) {
+                Image(systemName: "terminal")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(Theme.tertiary)
+                Text("No agents running")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(agents.sessions) { session in
+                        Button {
+                            state.tab = .agents
+                        } label: {
+                            HStack(spacing: 7) {
+                                StatusDot(status: session.status, unseen: session.unseen)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(session.title)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .lineLimit(1)
+                                    Text(session.status.needsAttention ? session.status.label : session.activity.firstLine)
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(session.status.needsAttention ? Theme.attention : Theme.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.vertical, 3)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Timer
+
+struct TimerRing: View {
+    let progress: Double
+    var lineWidth: CGFloat = 6
+    var tint: Color = Theme.accent
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color.white.opacity(0.14), lineWidth: lineWidth)
+            Circle()
+                .trim(from: 0, to: max(0.001, 1 - progress))
+                .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+    }
+}
+
+struct TimerWidget: View {
+    @ObservedObject var timer: TimerModel
+    let size: WidgetSize
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            let remaining = timer.remaining(at: context.date)
+            let progress = timer.progress(at: context.date)
+            let done = timer.phase == .finished
+            if size == .small {
+                HStack(spacing: 12) {
+                    TimerRing(progress: progress, lineWidth: 5, tint: done ? Theme.success : Theme.accent)
+                        .frame(width: 46, height: 46)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(done ? "Done" : TimerModel.clock(remaining))
+                            .font(.system(size: 20, weight: .semibold).monospacedDigit())
+                        buttons
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                VStack(spacing: 9) {
+                    ZStack {
+                        TimerRing(progress: progress, lineWidth: 7, tint: done ? Theme.success : Theme.accent)
+                        VStack(spacing: 0) {
+                            Text(done ? "Done" : TimerModel.clock(remaining))
+                                .font(.system(size: 24, weight: .semibold).monospacedDigit())
+                            Text(caption)
+                                .font(.system(size: 10))
+                                .foregroundStyle(Theme.tertiary)
+                        }
+                    }
+                    .frame(width: 112, height: 112)
+                    if timer.phase == .idle {
+                        HStack(spacing: 4) {
+                            ForEach(TimerModel.presets, id: \.self) { minutes in
+                                let selected = Int(timer.duration) == minutes * 60
+                                PillButton(
+                                    title: "\(minutes)",
+                                    tint: selected ? Theme.accent : Theme.cardStrong
+                                ) {
+                                    timer.setMinutes(minutes)
+                                }
+                            }
+                        }
+                    }
+                    buttons
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private var caption: String {
+        switch timer.phase {
+        case .idle: return "minutes"
+        case .running: return "remaining"
+        case .paused: return "paused"
+        case .finished: return "nice work"
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        HStack(spacing: 5) {
+            switch timer.phase {
+            case .idle:
+                PillButton(title: "Start", symbol: "play.fill", tint: Theme.accent, action: timer.start)
+            case .running:
+                PillButton(title: "Pause", symbol: "pause.fill", action: timer.pause)
+                IconButton(symbol: "arrow.counterclockwise", size: 11, tint: Theme.secondary, help: "Reset", action: timer.reset)
+            case .paused:
+                PillButton(title: "Resume", symbol: "play.fill", tint: Theme.accent, action: timer.resume)
+                IconButton(symbol: "arrow.counterclockwise", size: 11, tint: Theme.secondary, help: "Reset", action: timer.reset)
+            case .finished:
+                PillButton(title: "Again", symbol: "arrow.counterclockwise", action: timer.reset)
+            }
+        }
+    }
+}
+
+// MARK: - Weather
+
+struct WeatherWidget: View {
+    @ObservedObject var weather: WeatherModel
+    @ObservedObject var prefs: Prefs
+    let size: WidgetSize
+
+    private func degrees(_ value: Double) -> String {
+        "\(Int(value.rounded()))°"
+    }
+
+    var body: some View {
+        if let now = weather.snapshot {
+            VStack(alignment: .leading, spacing: size == .small ? 3 : 7) {
+                HStack(alignment: .center, spacing: 8) {
+                    Image(systemName: WeatherModel.symbol(code: now.code, isDay: now.isDay))
+                        .symbolRenderingMode(.multicolor)
+                        .font(.system(size: size == .small ? 22 : 28))
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(degrees(now.temperature))
+                            .font(.system(size: size == .small ? 22 : 28, weight: .semibold))
+                        Text(WeatherModel.summary(code: now.code))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Theme.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                Text(prefs.weatherCity)
+                    .font(.system(size: 10))
+                    .foregroundStyle(Theme.tertiary)
+                    .lineLimit(1)
+                HStack(spacing: 8) {
+                    if let high = now.high, let low = now.low {
+                        Label("\(degrees(high)) / \(degrees(low))", systemImage: "thermometer.medium")
+                    }
+                    if let chance = now.precipitation {
+                        Label("\(chance)%", systemImage: "drop.fill")
+                    }
+                }
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(Theme.secondary)
+                .lineLimit(1)
+
+                if size != .small {
+                    HStack(spacing: 8) {
+                        Label("Feels \(degrees(now.feelsLike))", systemImage: "figure.run")
+                        Label("\(Int(now.wind.rounded())) \(prefs.weatherCelsius ? "km/h" : "mph")", systemImage: "wind")
+                    }
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(Theme.secondary)
+                    .lineLimit(1)
+
+                    Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+                    hourly(now)
+                }
+                Spacer(minLength: 0)
+            }
+        } else {
+            VStack(spacing: 6) {
+                Image(systemName: "cloud.sun")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(Theme.tertiary)
+                Text(weather.error ?? "Loading weather…")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                if weather.error != nil {
+                    PillButton(title: "Retry", action: weather.refresh)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// The next few hours: a column when narrow, a row when the widget is large.
+    @ViewBuilder
+    private func hourly(_ now: WeatherSnapshot) -> some View {
+        if size == .large {
+            HStack(spacing: 0) {
+                ForEach(now.hours.prefix(6)) { hour in
+                    VStack(spacing: 3) {
+                        Text(hour.date.formatted(.dateTime.hour()))
+                            .foregroundStyle(Theme.tertiary)
+                        Image(systemName: WeatherModel.symbol(code: hour.code, isDay: true))
+                            .symbolRenderingMode(.multicolor)
+                            .font(.system(size: 13))
+                            .frame(height: 16)
+                        Text(degrees(hour.temperature))
+                        Text("\(hour.precipitation)%")
+                            .foregroundStyle(hour.precipitation >= 30 ? Theme.accent : Theme.tertiary)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .font(.system(size: 10, weight: .medium))
+        } else {
+            VStack(spacing: 4) {
+                ForEach(now.hours.prefix(5)) { hour in
+                    HStack(spacing: 6) {
+                        Text(hour.date.formatted(.dateTime.hour()))
+                            .foregroundStyle(Theme.tertiary)
+                            .frame(width: 38, alignment: .leading)
+                        Image(systemName: WeatherModel.symbol(code: hour.code, isDay: true))
+                            .symbolRenderingMode(.multicolor)
+                            .font(.system(size: 11))
+                            .frame(width: 16)
+                        Text(degrees(hour.temperature))
+                        Spacer(minLength: 0)
+                        Text("\(hour.precipitation)%")
+                            .foregroundStyle(hour.precipitation >= 30 ? Theme.accent : Theme.tertiary)
+                    }
+                }
+            }
+            .font(.system(size: 10, weight: .medium))
+        }
+    }
+}
+
+// MARK: - Shelf
+
+struct ShelfWidget: View {
+    @ObservedObject var shelf: ShelfModel
+    let size: WidgetSize
+    /// Sends an image to the Images tab.
+    let onConvert: (ShelfItem) -> Void
+
+    @State private var targeted = false
+
+    var body: some View {
+        Group {
+            if shelf.items.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "tray.and.arrow.down")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(Theme.tertiary)
+                    Text("Drop files here to hold them")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                VStack(spacing: 4) {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 58), spacing: 6)], spacing: 6) {
+                            ForEach(shelf.items) { item in
+                                ShelfCell(item: item, shelf: shelf, onConvert: onConvert)
+                            }
+                        }
+                    }
+                    if size != .small {
+                        HStack {
+                            Text("Drag out to use · right-click for more")
+                                .font(.system(size: 9))
+                                .foregroundStyle(Theme.tertiary)
+                                .lineLimit(1)
+                            Spacer(minLength: 2)
+                            PillButton(title: "Clear", action: shelf.clear)
+                        }
+                    }
+                }
+            }
+        }
+        .overlay {
+            if targeted {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Theme.accent, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+            }
+        }
+        .contentShape(Rectangle())
+        .onDrop(of: [UTType.fileURL, UTType.image], isTargeted: $targeted) { providers in
+            shelf.add(providers: providers)
+            return true
+        }
+    }
+}
+
+private struct ShelfCell: View {
+    let item: ShelfItem
+    let shelf: ShelfModel
+    let onConvert: (ShelfItem) -> Void
+
+    var body: some View {
+        VStack(spacing: 2) {
+            Image(nsImage: item.icon)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 38, height: 38)
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+            Text(item.name)
+                .font(.system(size: 9))
+                .foregroundStyle(Theme.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 3)
+        .contentShape(Rectangle())
+        .help(item.name)
+        .onDrag { NSItemProvider(contentsOf: item.url) ?? NSItemProvider() }
+        .onTapGesture(count: 2) { shelf.open(item) }
+        .contextMenu {
+            Button("Open") { shelf.open(item) }
+            Button("Show in Finder") { shelf.reveal(item) }
+            if item.isImage {
+                Button("Convert…") { onConvert(item) }
+            }
+            Divider()
+            Button("Remove from shelf") { shelf.remove(item) }
+        }
+    }
+}
+
+// MARK: - Drop targets
+
+/// Replaces the island's content while a file is being dragged over it.
+struct DropChooser: View {
+    @ObservedObject var state: NotchState
+    let model: AppModel
+
+    @State private var overShelf = false
+    @State private var overConvert = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            zone(symbol: "tray.and.arrow.down.fill", title: "Hold on the shelf", detail: "Keep it handy and drag it out later", active: overShelf)
+                .onDrop(of: [UTType.fileURL, UTType.image], isTargeted: $overShelf) { providers in
+                    model.shelf.add(providers: providers)
+                    model.showShelf()
+                    state.dragChooser = false
+                    return true
+                }
+            zone(symbol: "wand.and.stars", title: "Convert image", detail: "Resize, change format or remove the background", active: overConvert)
+                .onDrop(of: [UTType.fileURL, UTType.image], isTargeted: $overConvert) { providers in
+                    model.images.add(providers: providers)
+                    state.tab = .images
+                    state.dragChooser = false
+                    return true
+                }
+        }
+    }
+
+    private func zone(symbol: String, title: String, detail: String, active: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return VStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 28, weight: .medium))
+                .foregroundStyle(active ? Theme.accent : Theme.secondary)
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+            Text(detail)
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.tertiary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(active ? Theme.cardStrong : Theme.widget, in: shape)
+        .overlay(shape.strokeBorder(active ? Theme.accent : Color.white.opacity(0.14), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
+        .contentShape(shape)
+    }
+}

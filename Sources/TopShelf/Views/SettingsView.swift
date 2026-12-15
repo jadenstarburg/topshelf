@@ -5,11 +5,15 @@ struct SettingsView: View {
     @ObservedObject var prefs: Prefs
     @ObservedObject var calendar: CalendarModel
     @ObservedObject var nowPlaying: NowPlayingModel
+    @ObservedObject var weather: WeatherModel
+    @ObservedObject var layout: HomeLayout
 
     @State private var launchAtLogin = LoginItem.isEnabled
     @State private var claudeInstalled = HookInstaller.isInstalled(.claude)
     @State private var codexInstalled = HookInstaller.isInstalled(.codex)
     @State private var hookNote: String?
+    @State private var cityDraft = ""
+    @State private var cityNote: String?
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
@@ -78,6 +82,26 @@ struct SettingsView: View {
                                 .foregroundStyle(Theme.tertiary)
                         }
                     }
+                    section("Weather") {
+                        HStack(spacing: 6) {
+                            TextField(prefs.weatherCity, text: $cityDraft)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 11))
+                                .padding(.horizontal, 8)
+                                .frame(height: 22)
+                                .background(Theme.card, in: Capsule())
+                                .onSubmit(setCity)
+                            PillButton(title: "Set", action: setCity)
+                        }
+                        Text(cityNote ?? "Showing \(prefs.weatherCity). Type a city, e.g. \"Austin, TX\".")
+                            .font(.system(size: 10))
+                            .foregroundStyle(Theme.tertiary)
+                            .lineLimit(2)
+                        toggle("Celsius", $prefs.weatherCelsius)
+                    }
+                    section("Home") {
+                        PillButton(title: "Reset widgets and pages", symbol: "arrow.counterclockwise", action: layout.resetToDefaults)
+                    }
                     section("Calendars") {
                         if calendar.access != .granted {
                             PillButton(title: "Allow calendar access") {
@@ -105,6 +129,15 @@ struct SettingsView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+        }
+    }
+
+    private func setCity() {
+        guard cityDraft.nonEmpty != nil else { return }
+        cityNote = "Looking it up…"
+        weather.setCity(cityDraft) { problem in
+            cityNote = problem
+            if problem == nil { cityDraft = "" }
         }
     }
 

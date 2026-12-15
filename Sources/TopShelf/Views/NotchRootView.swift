@@ -7,6 +7,11 @@ enum Theme {
     static let island = Color.black
     static let card = Color.white.opacity(0.07)
     static let cardStrong = Color.white.opacity(0.13)
+    /// Background of each Home widget.
+    static let widget = Color.white.opacity(0.07)
+    /// Darkens the glass so white text stays readable over a bright wallpaper.
+    /// Lower the opacity for a clearer, more see-through panel.
+    static let glassTint = Color.black.opacity(0.32)
     static let secondary = Color.white.opacity(0.6)
     static let tertiary = Color.white.opacity(0.38)
     static let accent = Color(red: 0.36, green: 0.62, blue: 1.0)
@@ -91,10 +96,11 @@ struct NotchRootView: View {
     @ObservedObject var state: NotchState
     @ObservedObject var nowPlaying: NowPlayingModel
     @ObservedObject var agents: AgentStore
+    @ObservedObject var timer: TimerModel
     let model: AppModel
 
     private var showsEars: Bool {
-        nowPlaying.track?.isPlaying == true || !agents.sessions.isEmpty
+        nowPlaying.track?.isPlaying == true || !agents.sessions.isEmpty || timer.isActive
     }
 
     private var closedSize: CGSize {
@@ -119,28 +125,32 @@ struct NotchRootView: View {
         return ZStack(alignment: .top) {
             Color.clear
             ZStack(alignment: .top) {
-                shape.fill(Theme.island)
+                IslandBackground(shape: shape, open: open, capHeight: max(state.notchSize.height, 30))
                 if open {
-                    ExpandedView(state: state, agents: agents, model: model)
+                    ExpandedView(state: state, agents: agents, layout: model.layout, model: model)
                         .transition(.opacity.animation(.easeOut(duration: 0.18).delay(0.1)))
                 } else {
-                    CollapsedView(state: state, nowPlaying: nowPlaying, agents: agents)
+                    CollapsedView(state: state, nowPlaying: nowPlaying, agents: agents, timer: model.timer)
                         .transition(.opacity.animation(.easeOut(duration: 0.1)))
                 }
             }
             .frame(width: size.width, height: size.height)
             .clipShape(shape)
             .overlay {
-                if state.isDropTargeted {
+                if state.isDropTargeted, !state.dragChooser {
                     shape.stroke(Theme.accent, lineWidth: 2)
                 }
             }
-            .shadow(color: .black.opacity(open ? 0.4 : 0), radius: 14, y: 8)
             .opacity(visible ? 1 : 0)
+            // Fallback target; while a drag is in progress the DropChooser's zones sit on top.
             .onDrop(of: [UTType.fileURL, UTType.image], isTargeted: $state.isDropTargeted) { providers in
                 model.images.add(providers: providers)
                 state.tab = .images
+                state.dragChooser = false
                 return true
+            }
+            .onChange(of: state.isDropTargeted) { _, targeted in
+                if targeted, state.isOpen { state.dragChooser = true }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -151,11 +161,71 @@ struct NotchRootView: View {
     }
 }
 
+/// What the island is made of. Collapsed: solid black, so it reads as part of the
+/// notch. Open: a glass panel hanging from a black cap that continues the notch.
+struct IslandBackground: View {
+    let shape: NotchShape
+    let open: Bool
+    let capHeight: CGFloat
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            if open {
+                GlassLayer(shape: shape)
+                    .transition(.opacity)
+            }
+            shape.fill(Theme.island)
+                .opacity(open ? 0 : 1)
+            // The cap: black behind the tab strip, fading into the glass below.
+            VStack(spacing: 0) {
+                Theme.island.frame(height: capHeight + 4)
+                LinearGradient(
+                    colors: [Theme.island, Theme.island.opacity(0)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 18)
+                Spacer(minLength: 0)
+            }
+            .opacity(open ? 1 : 0)
+        }
+    }
+}
+
+/// Liquid Glass on macOS 26 and later; a blurred, tinted panel on older systems.
+struct GlassLayer: View {
+    let shape: NotchShape
+
+    var body: some View {
+        if #available(macOS 26.0, *) {
+            Color.clear
+                .glassEffect(.regular.tint(Theme.glassTint), in: shape)
+        } else {
+            BehindWindowBlur()
+                .overlay(Theme.glassTint)
+        }
+    }
+}
+
+/// Classic vibrancy: blurs whatever is behind the window.
+struct BehindWindowBlur: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .hudWindow
+        view.blendingMode = .behindWindow
+        view.state = .active
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+}
+
 /// The resting state: the notch itself, plus small "ears" for music and agents.
 struct CollapsedView: View {
     @ObservedObject var state: NotchState
     @ObservedObject var nowPlaying: NowPlayingModel
     @ObservedObject var agents: AgentStore
+    @ObservedObject var timer: TimerModel
 
     var body: some View {
         HStack(spacing: 0) {
@@ -174,11 +244,27 @@ struct CollapsedView: View {
             Image(systemName: "terminal.fill")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Theme.secondary)
+        } else if timer.isActive {
+            Image(systemName: "timer")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.secondary)
         }
     }
 
     @ViewBuilder private var rightEar: some View {
-        if !agents.sessions.isEmpty {
+        if agents.attentionCount > 0 {
+            AgentBadge(agents: agents)
+        } else if timer.isActive {
+            // A running timer drains like a tiny clock face.
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                TimerRing(
+                    progress: timer.progress(at: context.date),
+                    lineWidth: 2.5,
+                    tint: timer.isRunning ? Theme.accent : Theme.secondary
+                )
+                .frame(width: 14, height: 14)
+            }
+        } else if !agents.sessions.isEmpty {
             AgentBadge(agents: agents)
         } else if nowPlaying.track?.isPlaying == true {
             Image(systemName: "waveform")
@@ -245,6 +331,7 @@ struct ArtworkView: View {
 struct ExpandedView: View {
     @ObservedObject var state: NotchState
     @ObservedObject var agents: AgentStore
+    @ObservedObject var layout: HomeLayout
     let model: AppModel
 
     var body: some View {
@@ -280,23 +367,35 @@ struct ExpandedView: View {
             }
             // Leave the middle free: on a notched Mac that's where the camera housing is.
             Spacer(minLength: state.notchSize.width + 12)
-            Text(Date.now, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day())
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Theme.secondary)
-                .lineLimit(1)
+            if state.tab == .home, !state.dragChooser {
+                HomePager(layout: layout)
+            } else {
+                Text(Date.now, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day())
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Theme.secondary)
+                    .lineLimit(1)
+            }
         }
     }
 
     @ViewBuilder private var content: some View {
+        if state.dragChooser {
+            DropChooser(state: state, model: model)
+        } else {
+            tabContent
+        }
+    }
+
+    @ViewBuilder private var tabContent: some View {
         switch state.tab {
         case .home:
-            HomeView(state: state, nowPlaying: model.nowPlaying, calendar: model.calendar, agents: agents)
+            HomeView(state: state, layout: layout, agents: agents, model: model)
         case .agents:
             AgentsView(state: state, store: agents, cloud: model.cloud)
         case .images:
             ImagesView(model: model.images)
         case .settings:
-            SettingsView(prefs: Prefs.shared, calendar: model.calendar, nowPlaying: model.nowPlaying)
+            SettingsView(prefs: Prefs.shared, calendar: model.calendar, nowPlaying: model.nowPlaying, weather: model.weather, layout: layout)
         }
     }
 }

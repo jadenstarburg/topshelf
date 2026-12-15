@@ -12,6 +12,10 @@ final class AppModel {
     let images = ImageToolsModel()
     let agents = AgentStore()
     let cloud = CloudStore()
+    let layout = HomeLayout()
+    let timer = TimerModel()
+    let weather = WeatherModel()
+    let shelf = ShelfModel()
     let hookServer = HookServer()
 
     weak var controller: NotchController?
@@ -20,7 +24,7 @@ final class AppModel {
 
     /// The collapsed island grows "ears" when there is something worth a glance.
     var showsEars: Bool {
-        nowPlaying.track?.isPlaying == true || !agents.sessions.isEmpty
+        nowPlaying.track?.isPlaying == true || !agents.sessions.isEmpty || timer.isActive
     }
 
     func start(smokeTest: Bool) {
@@ -41,6 +45,13 @@ final class AppModel {
             self?.controller?.peek(tab: .images, seconds: 6)
         }
 
+        timer.onFinish = { [weak self] in
+            guard let self else { return }
+            self.layout.reveal(.timer)
+            self.controller?.peek(tab: .home, seconds: 8)
+        }
+        weather.start()
+
         nowPlaying.start()
         agents.start()
         // The smoke test must not trigger a system permission dialog.
@@ -52,6 +63,7 @@ final class AppModel {
                 guard let self else { return }
                 if open {
                     self.agents.markSeen()
+                    self.weather.refreshIfStale()
                 } else {
                     self.lastClosed = Date()
                 }
@@ -68,13 +80,20 @@ final class AppModel {
         self.controller = controller
         controller.showsEars = { [weak self] in self?.showsEars ?? false }
         controller.willOpen = { [weak self] dragging in self?.chooseTab(dragging: dragging) }
+        controller.onSwipe = { [weak self] direction in self?.layout.go(by: direction) }
+    }
+
+    /// Jumps to the Home page that holds the shelf (used after dropping a file on it).
+    func showShelf() {
+        layout.reveal(.shelf)
+        notch.tab = .home
     }
 
     /// Decides which tab greets you when the island opens.
     private func chooseTab(dragging: Bool) {
+        notch.dragChooser = dragging
         if dragging {
-            // Opened by dragging something onto the notch: that's for the image tools.
-            notch.tab = .images
+            // Opened by dragging something onto the notch: the drop targets take over.
         } else if agents.attentionCount > 0 {
             notch.tab = .agents
         } else if Date().timeIntervalSince(lastClosed) > 4 {

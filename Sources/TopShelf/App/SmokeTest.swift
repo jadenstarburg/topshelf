@@ -30,21 +30,50 @@ final class SmokeTest {
         // CI sends real hook events through the helper during the first few seconds.
         var delay = 10.0
         after(delay) { self.snapshot("collapsed") }
-        for tab in NotchTab.allCases {
+
+        let layout = model.layout
+        let notch = model.notch
+        let controller = self.controller
+        let steps: [(String, () -> Void)] = [
+            ("home", {
+                controller.peek(tab: .home, seconds: 120)
+                layout.select(0)
+            }),
+            ("home-tools", { layout.select(1) }),
+            ("home-edit", {
+                layout.select(0)
+                layout.editing = true
+            }),
+            ("agents", {
+                layout.editing = false
+                notch.tab = .agents
+            }),
+            ("images", { notch.tab = .images }),
+            ("settings", { notch.tab = .settings }),
+        ]
+        for (name, action) in steps {
             delay += 0.3
-            after(delay) {
-                self.controller.peek(tab: tab, seconds: 60)
-                self.model.notch.tab = tab
-            }
+            after(delay, action)
             delay += 1.2
-            after(delay) { self.snapshot(tab.rawValue) }
+            after(delay) { self.snapshot(name) }
         }
-        after(delay + 0.5) {
-            let sessions = self.model.agents.sessions
-            for session in sessions {
+
+        // Hold on Home so CI can take a real screen capture (the only way to see the glass).
+        after(delay + 0.3) {
+            notch.tab = .home
+            layout.select(0)
+            print("SMOKE hold")
+        }
+        after(delay + 9) {
+            for session in self.model.agents.sessions {
                 print("SMOKE session \(session.id) status=\(session.status.label) activity=\(session.activity)")
             }
             print("SMOKE now-playing source=\(self.model.nowPlaying.source)")
+            if let weather = self.model.weather.snapshot {
+                print("SMOKE weather ok temp=\(weather.temperature) code=\(weather.code) hours=\(weather.hours.count)")
+            } else {
+                print("SMOKE weather missing error=\(self.model.weather.error ?? "none")")
+            }
             print("SMOKE_OK")
             exit(0)
         }
@@ -67,6 +96,11 @@ final class SmokeTest {
             rate: 1,
             isPlaying: true
         )
+        // Sample shelf items and a running timer, without touching saved state.
+        model.shelf.persists = false
+        model.shelf.add(urls: [Bundle.main.bundleURL, Bundle.main.bundleURL.appendingPathComponent("Contents/Info.plist")])
+        model.timer.start()
+
         let now = Date()
         model.calendar.access = .granted
         model.calendar.events = [

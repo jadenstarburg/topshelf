@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             state: model.notch,
             nowPlaying: model.nowPlaying,
             agents: model.agents,
+            timer: model.timer,
             model: model
         )
         let hosting = FirstMouseHostingView(rootView: root)
