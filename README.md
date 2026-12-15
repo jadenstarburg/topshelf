@@ -68,7 +68,6 @@ The first time, macOS also asks for Contacts (to show names instead of numbers) 
 - **Replies** are sent by the Messages app itself, to the existing conversation, so it picks iMessage, SMS or RCS exactly as it would if you typed there. Starting a brand-new conversation isn't supported.
 - **Mute app** on a notification stops that app flashing in the notch; it still lists in the Inbox.
 - **Limits.** Hiding something in TopShelf doesn't clear it from Notification Center, and reading a text here doesn't mark it read in Messages; macOS offers no way to do either. Nothing is sent anywhere: both databases are read on your Mac only.
-- Because builds aren't signed with a developer certificate, macOS forgets Full Disk Access when you install an update. Remove the old TopShelf entry from the list and add the new one.
 
 ## How replying to agents works
 
@@ -118,7 +117,8 @@ That loads sample data, saves a PNG of every tab into `./smoke/`, and exits.
 
 ## Things to know
 
-- **Permissions reset on rebuild.** Builds are ad-hoc signed, so macOS treats each one as a new app and asks for Calendar and Automation again. To avoid that, set `SIGN_IDENTITY` to a real signing certificate when running the build script.
+- **Permissions survive updates** because release builds are signed with one self-signed certificate, stored as the `SIGNING_P12` repository secret. macOS remembers permissions for "TopShelf signed by that certificate", so a new build keeps them. Builds made without the secret (a fork, or `./scripts/build-app.sh` on your own Mac) are ad-hoc signed and macOS treats each one as a new app. `scripts/make-signing-cert.sh` makes a replacement certificate if this one ever expires or leaks.
+- **The download still needs the `xattr` command.** Skipping that requires Apple notarization, which needs a paid Apple Developer account.
 - **System-wide now playing** relies on [MediaRemote Adapter](https://github.com/ungive/mediaremote-adapter) (BSD 3-Clause), because Apple restricts that data to its own processes. If a macOS update breaks it, TopShelf falls back to talking to Spotify and Music directly, and bumping `ADAPTER_COMMIT` in `scripts/build-app.sh` usually restores full coverage.
 - **Weather** comes from [Open-Meteo](https://open-meteo.com), which needs no account. The only thing sent is the latitude and longitude of the city you set in Settings.
 - **Uninstall**: click Remove for each hook in Settings, quit, delete the app, then `rm -rf ~/.topshelf`.
