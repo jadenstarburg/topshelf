@@ -9,7 +9,7 @@ A notch dashboard for macOS that you own and can change. Touch the notch with th
 - **Image tools**: drop images on the notch to convert format, resize, squeeze under a file size, or remove the background.
 - **Coding agents**: live status of Claude Code and Codex sessions, approve or deny permission prompts, and type a reply without leaving what you're doing.
 - **Inbox**: notifications from other apps and your text messages, flashed under the notch as they arrive, with replies to iMessage / SMS typed right there.
-- **Claude Duet**: Duet's replies flash under the notch and list in the Inbox like any other notification, and the Duet button in the tab strip (or the Claude Duet widget) brings the Duet app forward in one click. Chatting with Duet inside the notch isn't possible: Duet has no API, URL scheme or Shortcuts support for other apps to use.
+- **Claude Duet**: Duet's replies flash under the notch and list in the Inbox like any other notification, and the Claude Duet widget on Home brings the Duet app forward in one click. Chatting with Duet inside the notch isn't possible: Duet has no API, URL scheme or Shortcuts support for other apps to use.
 - **Liquid Glass** panel on macOS 26 and later (a blurred panel on macOS 14 and 15), hanging from a black cap so it still reads as part of the notch.
 
 ## Arranging Home

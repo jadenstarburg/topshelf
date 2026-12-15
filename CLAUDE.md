@@ -82,7 +82,7 @@ Adding a Home widget: a `case` in `WidgetKind`, a view, and a `case` in `WidgetH
 - Glass panel with a black cap by the notch; collapsed state stays black.
 - Home is pages of widget slots; the agent strip only appears when a session needs attention.
 - Inbox reads the notification and Messages databases with Full Disk Access; the owner turns off system banners per app themselves.
-- Claude Duet: no chat in the notch (Duet has no interface for other apps). Its notifications show in the Inbox and a button opens the app.
+- Claude Duet: no chat in the notch (Duet has no interface for other apps). Its notifications show in the Inbox and the Duet widget opens the app. No Duet button in the tab strip (the owner had it removed).
 - Cloud Claude Code sessions: pinned by link, message via `claude -p ... --cloud <id>`, no live status (no API for it).
 
 ## Things that depend on undocumented macOS behaviour

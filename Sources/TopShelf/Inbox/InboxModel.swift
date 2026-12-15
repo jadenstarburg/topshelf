@@ -282,11 +282,6 @@ final class InboxModel: NSObject, ObservableObject {
         notifications.filter { DuetApp.isDuet($0.appID) && !dismissedIDs.contains("notification:\($0.id)") }
     }
 
-    /// Duet replies you haven't looked at in TopShelf yet.
-    var unseenDuetCount: Int {
-        duetNotifications.filter { !seenNotificationIDs.contains($0.id) }.count
-    }
-
     /// Opens Duet and counts its notifications as seen.
     func openDuet() {
         let unseen = duetNotifications.filter { !seenNotificationIDs.contains($0.id) }
