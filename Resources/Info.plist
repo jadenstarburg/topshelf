@@ -29,7 +29,9 @@
     <key>NSCalendarsUsageDescription</key>
     <string>TopShelf shows your upcoming events in the notch.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>TopShelf sends your replies to coding agents in Terminal or iTerm, and can control Spotify and Music.</string>
+    <string>TopShelf sends your replies to coding agents in Terminal or iTerm, sends your text replies through Messages, and can control Spotify and Music.</string>
+    <key>NSContactsUsageDescription</key>
+    <string>TopShelf shows names instead of phone numbers for your text messages.</string>
     <key>NSHumanReadableCopyright</key>
     <string>Built for Jaden. Includes MediaRemote Adapter (BSD 3-Clause).</string>
 </dict>

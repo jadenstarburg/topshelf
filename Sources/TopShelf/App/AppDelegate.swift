@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             nowPlaying: model.nowPlaying,
             agents: model.agents,
             timer: model.timer,
+            inbox: model.inbox,
             model: model
         )
         let hosting = FirstMouseHostingView(rootView: root)

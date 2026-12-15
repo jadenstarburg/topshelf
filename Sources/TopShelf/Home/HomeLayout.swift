@@ -6,7 +6,7 @@ import Foundation
 ///   2. draw it in `WidgetHost.content` (Views/HomeView.swift).
 /// It then appears in the "Add widget" menu automatically.
 enum WidgetKind: String, Codable, CaseIterable, Identifiable {
-    case music, calendar, agents, timer, weather, shelf
+    case music, calendar, agents, inbox, timer, weather, shelf
 
     var id: String { rawValue }
 
@@ -15,6 +15,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .music: return "Now Playing"
         case .calendar: return "Calendar"
         case .agents: return "Agents"
+        case .inbox: return "Inbox"
         case .timer: return "Timer"
         case .weather: return "Weather"
         case .shelf: return "Shelf"
@@ -26,6 +27,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .music: return "music.note"
         case .calendar: return "calendar"
         case .agents: return "terminal.fill"
+        case .inbox: return "bell.fill"
         case .timer: return "timer"
         case .weather: return "cloud.sun.fill"
         case .shelf: return "tray.full.fill"
@@ -38,6 +40,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .music: return [.large, .medium]
         case .calendar: return [.large, .medium]
         case .agents: return [.medium, .large, .small]
+        case .inbox: return [.medium, .large, .small]
         case .timer: return [.medium, .small]
         case .weather: return [.medium, .small, .large]
         case .shelf: return [.medium, .large, .small]

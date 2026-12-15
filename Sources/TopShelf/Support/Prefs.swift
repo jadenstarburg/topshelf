@@ -29,6 +29,10 @@ final class Prefs: ObservableObject {
     @Published var discoverClaudeSessions: Bool { didSet { defaults.set(discoverClaudeSessions, forKey: "discoverClaudeSessions") } }
     @Published var saveNextToOriginal: Bool { didSet { defaults.set(saveNextToOriginal, forKey: "saveNextToOriginal") } }
     @Published var hiddenCalendarIDs: [String] { didSet { defaults.set(hiddenCalendarIDs, forKey: "hiddenCalendarIDs") } }
+    /// Flash new notifications and texts in the notch as they arrive.
+    @Published var showToasts: Bool { didSet { defaults.set(showToasts, forKey: "showToasts") } }
+    /// Bundle ids whose notifications never flash in the notch (they still list in the Inbox).
+    @Published var mutedApps: [String] { didSet { defaults.set(mutedApps, forKey: "mutedApps") } }
     /// How far down the screen the open island may reach (0.25 = a quarter).
     @Published var maxHeightFraction: Double { didSet { defaults.set(maxHeightFraction, forKey: "maxHeightFraction") } }
     /// Weather location (set from Settings by typing a city) and units.
@@ -48,6 +52,7 @@ final class Prefs: ObservableObject {
             "discoverClaudeSessions": true,
             "saveNextToOriginal": true,
             "maxHeightFraction": 0.25,
+            "showToasts": true,
             "weatherCity": "Bella Vista, Arkansas",
             "weatherLatitude": 36.47,
             "weatherLongitude": -94.27,
@@ -62,6 +67,8 @@ final class Prefs: ObservableObject {
         saveNextToOriginal = store.bool(forKey: "saveNextToOriginal")
         hiddenCalendarIDs = store.stringArray(forKey: "hiddenCalendarIDs") ?? []
         maxHeightFraction = store.double(forKey: "maxHeightFraction")
+        showToasts = store.bool(forKey: "showToasts")
+        mutedApps = store.stringArray(forKey: "mutedApps") ?? []
         weatherCity = store.string(forKey: "weatherCity") ?? "Bella Vista, Arkansas"
         weatherLatitude = store.double(forKey: "weatherLatitude")
         weatherLongitude = store.double(forKey: "weatherLongitude")

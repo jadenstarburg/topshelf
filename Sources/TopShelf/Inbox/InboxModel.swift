@@ -1,0 +1,375 @@
+import AppKit
+import Combine
+
+/// One row in the Inbox list: a Messages conversation or a notification from another app.
+struct InboxItem: Identifiable {
+    enum Source {
+        case conversation(Conversation)
+        case notification(SystemNotification)
+    }
+
+    let id: String
+    let source: Source
+    let appID: String
+    let title: String
+    let preview: String
+    let date: Date
+    let unread: Bool
+}
+
+/// Notifications and text messages, gathered so the notch can show them and
+/// you can answer texts without switching apps.
+final class InboxModel: NSObject, ObservableObject {
+    enum Access { case unknown, granted, denied }
+
+    @Published var conversations: [Conversation] = []
+    @Published var notifications: [SystemNotification] = []
+    @Published var access: Access = .unknown
+    @Published var messagesReadable = false
+    @Published var notificationsReadable = false
+    @Published var selection: String?
+    @Published var sendingTo: String?
+    /// Rows that arrived recently and haven't been looked at in TopShelf. Kept
+    /// as a stored number because the collapsed notch checks it constantly.
+    @Published private(set) var unreadTotal = 0
+
+    /// A new notification or text worth flashing in the notch.
+    var onToast: ((NotchToast) -> Void)?
+    /// Smoke tests feed sample data instead of reading your real databases.
+    var usesSampleData = false
+
+    static let messagesBundleID = "com.apple.MobileSMS"
+
+    private let contacts = ContactsDirectory()
+    private let queue = DispatchQueue(label: "topshelf.inbox", qos: .utility)
+    private var timer: Timer?
+    private var busy = false
+    private var messageSignature = ""
+    private var notificationSignature = ""
+    private var lastRowID: Int64?
+    private var loadedNotifications = false
+    private var knownNotificationIDs = Set<String>()
+    /// Per conversation, the newest message you've looked at in TopShelf.
+    private var seenRowIDs: [String: Int64] = [:]
+    private var seenNotificationIDs = Set<String>()
+    private var dismissedIDs = Set<String>()
+    private let launchedAt = Date()
+
+    func start() {
+        let timer = Timer(timeInterval: 1.5, target: self, selector: #selector(poll), userInfo: nil, repeats: true)
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+        poll()
+    }
+
+    // MARK: - Reading
+
+    @objc private func poll() {
+        guard !usesSampleData, !busy else { return }
+        let canReadMessages = MessagesDatabase.isReadable
+        let canReadNotifications = NotificationDatabase.isReadable
+        if messagesReadable != canReadMessages {
+            messagesReadable = canReadMessages
+            // Names only matter once there are messages to label.
+            if canReadMessages {
+                contacts.load { [weak self] in self?.objectWillChange.send() }
+            }
+        }
+        if notificationsReadable != canReadNotifications { notificationsReadable = canReadNotifications }
+        let state: Access = (canReadMessages || canReadNotifications) ? .granted : .denied
+        if access != state { access = state }
+        guard state == .granted else { return }
+
+        let newMessageSignature = canReadMessages ? MessagesDatabase.signature : ""
+        let newNotificationSignature = canReadNotifications ? NotificationDatabase.signature : ""
+        let messagesChanged = canReadMessages && newMessageSignature != messageSignature
+        let notificationsChanged = canReadNotifications && newNotificationSignature != notificationSignature
+        guard messagesChanged || notificationsChanged else { return }
+        messageSignature = newMessageSignature
+        notificationSignature = newNotificationSignature
+
+        busy = true
+        let after = lastRowID
+        let oldest = conversations.compactMap { $0.messages.first?.id }.min() ?? 0
+        queue.async { [weak self] in
+            let messages = messagesChanged ? MessagesDatabase.read(after: after) : nil
+            let unread = messagesChanged ? MessagesDatabase.unreadIDs(after: max(0, oldest - 1)) : nil
+            let notifications = notificationsChanged ? NotificationDatabase.read() : nil
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.busy = false
+                if let messages { self.merge(messages, isInitial: after == nil) }
+                if let unread { self.applyReadState(unread) }
+                if let notifications { self.replace(notifications) }
+            }
+        }
+    }
+
+    private func merge(_ incoming: [RawMessage], isInitial: Bool) {
+        guard !incoming.isEmpty else {
+            if lastRowID == nil { lastRowID = 0 }
+            return
+        }
+        var updated = conversations
+        for raw in incoming {
+            if let index = updated.firstIndex(where: { $0.id == raw.chatID }) {
+                if !updated[index].messages.contains(where: { $0.id == raw.message.id }) {
+                    updated[index].messages.append(raw.message)
+                    // Enough history to follow the thread, not the whole archive.
+                    if updated[index].messages.count > 40 { updated[index].messages.removeFirst(updated[index].messages.count - 40) }
+                }
+            } else {
+                updated.append(Conversation(
+                    id: raw.chatID,
+                    name: raw.chatName,
+                    identifier: raw.chatIdentifier,
+                    isGroup: raw.isGroup,
+                    messages: [raw.message]
+                ))
+            }
+        }
+        lastRowID = max(lastRowID ?? 0, incoming.map { $0.message.id }.max() ?? 0)
+        // Keep the conversations that are actually live.
+        let cutoff = Date().addingTimeInterval(-7 * 24 * 3600)
+        conversations = Array(updated.filter { $0.lastDate > cutoff }.sorted { $0.lastDate > $1.lastDate }.prefix(25))
+        refreshUnread()
+
+        guard !isInitial else { return }
+        for raw in incoming where !raw.message.isFromMe && !raw.message.isRead {
+            guard let conversation = conversations.first(where: { $0.id == raw.chatID }) else { continue }
+            var title = displayName(for: conversation)
+            if conversation.isGroup, let sender = raw.message.sender {
+                title = "\(contacts.name(for: sender) ?? sender) · \(title)"
+            }
+            onToast?(NotchToast(
+                id: "message-\(raw.message.id)",
+                itemID: itemID(for: conversation),
+                title: title,
+                body: raw.message.text,
+                icon: AppDirectory.icon(for: InboxModel.messagesBundleID)
+            ))
+        }
+    }
+
+    /// Messages you read in the Messages app should stop counting as unread here too.
+    private func applyReadState(_ unread: Set<Int64>) {
+        var updated = conversations
+        for index in updated.indices {
+            for position in updated[index].messages.indices where !updated[index].messages[position].isFromMe {
+                updated[index].messages[position].isRead = !unread.contains(updated[index].messages[position].id)
+            }
+        }
+        if updated != conversations { conversations = updated }
+        refreshUnread()
+    }
+
+    private func replace(_ latest: [SystemNotification]) {
+        let fresh = latest.filter { !knownNotificationIDs.contains($0.id) }
+        knownNotificationIDs.formUnion(latest.map { $0.id })
+        if notifications != latest { notifications = latest }
+        defer {
+            loadedNotifications = true
+            refreshUnread()
+        }
+        // Whatever was already waiting at launch isn't news.
+        guard loadedNotifications else {
+            seenNotificationIDs.formUnion(latest.map { $0.id })
+            return
+        }
+        let muted = Set(Prefs.shared.mutedApps.map { $0.lowercased() })
+        for notification in fresh.reversed() {
+            let app = notification.appID.lowercased()
+            if muted.contains(app) { continue }
+            // Texts are announced from the Messages database, with reply support.
+            if messagesReadable, app == InboxModel.messagesBundleID.lowercased() { continue }
+            onToast?(NotchToast(
+                id: "notification-\(notification.id)",
+                itemID: "notification:\(notification.id)",
+                title: notification.title ?? AppDirectory.name(for: notification.appID),
+                body: [notification.title == nil ? nil : notification.subtitle, notification.body].compactMap { $0 }.joined(separator: " — "),
+                icon: AppDirectory.icon(for: notification.appID)
+            ))
+        }
+    }
+
+    // MARK: - What the views show
+
+    func displayName(for conversation: Conversation) -> String {
+        if let name = conversation.name?.nonEmpty { return name }
+        if conversation.isGroup {
+            let senders = Array(Set(conversation.messages.compactMap { $0.sender }))
+            let names = senders.map { contacts.name(for: $0)?.components(separatedBy: " ").first ?? $0 }
+            return names.isEmpty ? "Group" : names.sorted().prefix(3).joined(separator: ", ")
+        }
+        return contacts.name(for: conversation.identifier) ?? conversation.identifier
+    }
+
+    func senderName(_ handle: String) -> String {
+        contacts.name(for: handle)?.components(separatedBy: " ").first ?? handle
+    }
+
+    func itemID(for conversation: Conversation) -> String {
+        "chat:\(conversation.id)"
+    }
+
+    func unreadCount(in conversation: Conversation) -> Int {
+        let seen = seenRowIDs[conversation.id] ?? 0
+        let cutoff = launchedAt.addingTimeInterval(-12 * 3600)
+        return conversation.messages.filter { !$0.isFromMe && !$0.isRead && $0.id > seen && $0.date > cutoff }.count
+    }
+
+    /// Conversations and notifications in one list, newest first.
+    var items: [InboxItem] {
+        var items: [InboxItem] = []
+        for conversation in conversations {
+            guard let last = conversation.messages.last else { continue }
+            let id = itemID(for: conversation)
+            if dismissedIDs.contains(id + "@\(last.id)") { continue }
+            items.append(InboxItem(
+                id: id,
+                source: .conversation(conversation),
+                appID: InboxModel.messagesBundleID,
+                title: displayName(for: conversation),
+                preview: (last.isFromMe ? "You: " : "") + last.text,
+                date: last.date,
+                unread: unreadCount(in: conversation) > 0
+            ))
+        }
+        let hideMessages = messagesReadable || usesSampleData
+        for notification in notifications {
+            let id = "notification:\(notification.id)"
+            if dismissedIDs.contains(id) { continue }
+            if hideMessages, notification.appID.lowercased() == InboxModel.messagesBundleID.lowercased() { continue }
+            items.append(InboxItem(
+                id: id,
+                source: .notification(notification),
+                appID: notification.appID,
+                title: notification.title ?? AppDirectory.name(for: notification.appID),
+                preview: [notification.title == nil ? nil : notification.subtitle, notification.body].compactMap { $0 }.joined(separator: " — "),
+                date: notification.date,
+                unread: !seenNotificationIDs.contains(notification.id)
+            ))
+        }
+        return items.sorted { $0.date > $1.date }
+    }
+
+    private func refreshUnread() {
+        var total = 0
+        for conversation in conversations where unreadCount(in: conversation) > 0 {
+            let last = conversation.messages.last?.id ?? 0
+            if !dismissedIDs.contains(itemID(for: conversation) + "@\(last)") { total += 1 }
+        }
+        let hideMessages = messagesReadable || usesSampleData
+        for notification in notifications where !seenNotificationIDs.contains(notification.id) {
+            if dismissedIDs.contains("notification:\(notification.id)") || isMuted(notification.appID) { continue }
+            if hideMessages, notification.appID.lowercased() == InboxModel.messagesBundleID.lowercased() { continue }
+            total += 1
+        }
+        if unreadTotal != total { unreadTotal = total }
+    }
+
+    /// For smoke tests: load sample rows as if they had just been read from disk.
+    func loadSample(conversations: [Conversation], notifications: [SystemNotification]) {
+        usesSampleData = true
+        access = .granted
+        self.conversations = conversations
+        self.notifications = notifications
+        refreshUnread()
+    }
+
+    // MARK: - Actions
+
+    /// Call when a row is shown in the detail pane.
+    func markSeen(_ item: InboxItem) {
+        switch item.source {
+        case .conversation(let conversation):
+            let newest = conversation.messages.last?.id ?? 0
+            if (seenRowIDs[conversation.id] ?? 0) < newest {
+                seenRowIDs[conversation.id] = newest
+                refreshUnread()
+                objectWillChange.send()
+            }
+        case .notification(let notification):
+            if !seenNotificationIDs.contains(notification.id) {
+                seenNotificationIDs.insert(notification.id)
+                refreshUnread()
+                objectWillChange.send()
+            }
+        }
+    }
+
+    /// Hides a row from TopShelf. macOS offers no way to clear it from Notification Center itself.
+    func dismiss(_ item: InboxItem) {
+        switch item.source {
+        case .conversation(let conversation):
+            dismissedIDs.insert(item.id + "@\(conversation.messages.last?.id ?? 0)")
+        case .notification:
+            dismissedIDs.insert(item.id)
+        }
+        if selection == item.id { selection = nil }
+        refreshUnread()
+        objectWillChange.send()
+    }
+
+    func send(_ text: String, to conversation: Conversation, completion: @escaping (String?) -> Void) {
+        let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !message.isEmpty else {
+            completion("Nothing to send")
+            return
+        }
+        if usesSampleData {
+            completion(nil)
+            return
+        }
+        sendingTo = conversation.id
+        MessagesDatabase.send(message, toChat: conversation.id) { [weak self] problem in
+            self?.sendingTo = nil
+            // The sent message shows up through the normal database poll a moment later.
+            self?.messageSignature = ""
+            completion(problem)
+        }
+    }
+
+    func toggleMute(_ appID: String) {
+        var muted = Prefs.shared.mutedApps
+        if let index = muted.firstIndex(where: { $0.lowercased() == appID.lowercased() }) {
+            muted.remove(at: index)
+        } else {
+            muted.append(appID)
+        }
+        Prefs.shared.mutedApps = muted
+        objectWillChange.send()
+    }
+
+    func isMuted(_ appID: String) -> Bool {
+        Prefs.shared.mutedApps.contains { $0.lowercased() == appID.lowercased() }
+    }
+
+    // MARK: - Permission helpers
+
+    func openFullDiskAccessSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    func openNotificationSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    /// Shows TopShelf.app in Finder so it can be dragged into the Full Disk Access list.
+    func revealApp() {
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+    }
+
+    /// macOS only applies a new Full Disk Access grant to a fresh launch.
+    func relaunch() {
+        let path = Bundle.main.bundleURL.path.replacingOccurrences(of: "'", with: "'\\''")
+        Shell.run("/bin/sh", ["-c", "sleep 0.8; /usr/bin/open '\(path)'"])
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            NSApp.terminate(nil)
+        }
+    }
+}

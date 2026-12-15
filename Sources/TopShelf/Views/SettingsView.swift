@@ -7,6 +7,7 @@ struct SettingsView: View {
     @ObservedObject var nowPlaying: NowPlayingModel
     @ObservedObject var weather: WeatherModel
     @ObservedObject var layout: HomeLayout
+    @ObservedObject var inbox: InboxModel
 
     @State private var launchAtLogin = LoginItem.isEnabled
     @State private var claudeInstalled = HookInstaller.isInstalled(.claude)
@@ -44,6 +45,26 @@ struct SettingsView: View {
                             .controlSize(.small)
                             .frame(width: 90)
                             .help("How long a prompt waits for the notch before the terminal takes over")
+                        }
+                    }
+                    section("Inbox") {
+                        HStack(spacing: 6) {
+                            Image(systemName: inbox.access == .granted ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 11))
+                                .foregroundStyle(inbox.access == .granted ? Theme.success : Theme.tertiary)
+                            label(inboxStatus)
+                        }
+                        toggle("Flash new ones under the notch", $prefs.showToasts)
+                        HStack(spacing: 6) {
+                            PillButton(title: "Full Disk Access…", action: inbox.openFullDiskAccessSettings)
+                            PillButton(title: "Banner styles…", action: inbox.openNotificationSettings)
+                                .help("Set an app's alert style to None to stop its normal banners")
+                        }
+                        if !prefs.mutedApps.isEmpty {
+                            Text("Muted: " + prefs.mutedApps.map { AppDirectory.name(for: $0) }.joined(separator: ", "))
+                                .font(.system(size: 10))
+                                .foregroundStyle(Theme.tertiary)
+                                .lineLimit(2)
                         }
                     }
                     section("Images") {
@@ -142,6 +163,15 @@ struct SettingsView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+        }
+    }
+
+    private var inboxStatus: String {
+        switch (inbox.notificationsReadable, inbox.messagesReadable) {
+        case (true, true): return "Reading notifications and texts"
+        case (true, false): return "Reading notifications only"
+        case (false, true): return "Reading texts only"
+        case (false, false): return "Needs Full Disk Access"
         }
     }
 

@@ -97,10 +97,11 @@ struct NotchRootView: View {
     @ObservedObject var nowPlaying: NowPlayingModel
     @ObservedObject var agents: AgentStore
     @ObservedObject var timer: TimerModel
+    @ObservedObject var inbox: InboxModel
     let model: AppModel
 
     private var showsEars: Bool {
-        nowPlaying.track?.isPlaying == true || !agents.sessions.isEmpty || timer.isActive
+        nowPlaying.track?.isPlaying == true || !agents.sessions.isEmpty || timer.isActive || inbox.unreadTotal > 0
     }
 
     private var closedSize: CGSize {
@@ -113,24 +114,28 @@ struct NotchRootView: View {
 
     var body: some View {
         let open = state.isOpen
-        let size = open ? state.openSize : closedSize
+        let toast = open ? nil : state.toast
+        let size = open ? state.openSize : (toast == nil ? closedSize : NotchMetrics.toastSize(notch: state.notchSize))
         let shape = NotchShape(
             topRadius: open ? NotchMetrics.openTopRadius : NotchMetrics.closedTopRadius,
-            bottomRadius: open ? 24 : 10
+            bottomRadius: open ? 24 : (toast == nil ? 10 : 18)
         )
         // On a display without a notch there is nothing to hide behind, so the
         // idle island disappears entirely.
-        let visible = open || showsEars || state.hasNotch
+        let visible = open || showsEars || state.hasNotch || toast != nil
 
         return ZStack(alignment: .top) {
             Color.clear
             ZStack(alignment: .top) {
                 IslandBackground(shape: shape, open: open, capHeight: max(state.notchSize.height, 30))
                 if open {
-                    ExpandedView(state: state, agents: agents, layout: model.layout, model: model)
+                    ExpandedView(state: state, agents: agents, layout: model.layout, inbox: inbox, model: model)
                         .transition(.opacity.animation(.easeOut(duration: 0.18).delay(0.1)))
+                } else if let toast {
+                    ToastView(toast: toast, notchHeight: state.notchSize.height)
+                        .transition(.opacity.animation(.easeOut(duration: 0.15).delay(0.08)))
                 } else {
-                    CollapsedView(state: state, nowPlaying: nowPlaying, agents: agents, timer: model.timer)
+                    CollapsedView(state: state, nowPlaying: nowPlaying, agents: agents, timer: model.timer, inbox: inbox)
                         .transition(.opacity.animation(.easeOut(duration: 0.1)))
                 }
             }
@@ -156,6 +161,7 @@ struct NotchRootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(.spring(response: 0.36, dampingFraction: 0.82), value: open)
         .animation(.spring(response: 0.36, dampingFraction: 0.82), value: showsEars)
+        .animation(.spring(response: 0.36, dampingFraction: 0.82), value: state.toast)
         .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
     }
@@ -226,6 +232,7 @@ struct CollapsedView: View {
     @ObservedObject var nowPlaying: NowPlayingModel
     @ObservedObject var agents: AgentStore
     @ObservedObject var timer: TimerModel
+    @ObservedObject var inbox: InboxModel
 
     var body: some View {
         HStack(spacing: 0) {
@@ -248,6 +255,10 @@ struct CollapsedView: View {
             Image(systemName: "timer")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Theme.secondary)
+        } else if inbox.unreadTotal > 0 {
+            Image(systemName: "bell.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.secondary)
         }
     }
 
@@ -264,6 +275,13 @@ struct CollapsedView: View {
                 )
                 .frame(width: 14, height: 14)
             }
+        } else if inbox.unreadTotal > 0 {
+            // Unread notifications or texts.
+            Text("\(inbox.unreadTotal)")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(minWidth: 16, minHeight: 16)
+                .background(Theme.accent, in: Capsule())
         } else if !agents.sessions.isEmpty {
             AgentBadge(agents: agents)
         } else if nowPlaying.track?.isPlaying == true {
@@ -332,6 +350,7 @@ struct ExpandedView: View {
     @ObservedObject var state: NotchState
     @ObservedObject var agents: AgentStore
     @ObservedObject var layout: HomeLayout
+    @ObservedObject var inbox: InboxModel
     let model: AppModel
 
     var body: some View {
@@ -358,6 +377,8 @@ struct ExpandedView: View {
                         .overlay(alignment: .topTrailing) {
                             if tab == .agents, agents.attentionCount > 0 {
                                 Circle().fill(Theme.attention).frame(width: 6, height: 6).offset(x: -3, y: 3)
+                            } else if tab == .inbox, inbox.unreadTotal > 0 {
+                                Circle().fill(Theme.accent).frame(width: 6, height: 6).offset(x: -3, y: 3)
                             }
                         }
                         .contentShape(Rectangle())
@@ -390,12 +411,14 @@ struct ExpandedView: View {
         switch state.tab {
         case .home:
             HomeView(state: state, layout: layout, agents: agents, model: model)
+        case .inbox:
+            InboxView(state: state, inbox: inbox)
         case .agents:
             AgentsView(state: state, store: agents, cloud: model.cloud)
         case .images:
             ImagesView(model: model.images)
         case .settings:
-            SettingsView(prefs: Prefs.shared, calendar: model.calendar, nowPlaying: model.nowPlaying, weather: model.weather, layout: layout)
+            SettingsView(prefs: Prefs.shared, calendar: model.calendar, nowPlaying: model.nowPlaying, weather: model.weather, layout: layout, inbox: inbox)
         }
     }
 }

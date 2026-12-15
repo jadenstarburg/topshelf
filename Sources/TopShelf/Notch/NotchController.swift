@@ -2,11 +2,12 @@ import AppKit
 import Combine
 
 enum NotchTab: String, CaseIterable {
-    case home, agents, images, settings
+    case home, inbox, agents, images, settings
 
     var symbol: String {
         switch self {
         case .home: return "house.fill"
+        case .inbox: return "bell.fill"
         case .agents: return "terminal.fill"
         case .images: return "photo.fill"
         case .settings: return "gearshape.fill"
@@ -16,6 +17,7 @@ enum NotchTab: String, CaseIterable {
     var label: String {
         switch self {
         case .home: return "Home"
+        case .inbox: return "Inbox"
         case .agents: return "Agents"
         case .images: return "Images"
         case .settings: return "Settings"
@@ -34,8 +36,25 @@ enum NotchMetrics {
     static let panelPadding: CGFloat = 28
     /// Width of each "ear" shown beside the notch while collapsed.
     static let earWidth: CGFloat = 38
+    /// A notification or text flashed just under the notch.
+    static func toastSize(notch: CGSize) -> CGSize {
+        CGSize(width: max(notch.width + 2 * earWidth + 2 * closedTopRadius, 400), height: notch.height + 54)
+    }
+
     static let closedTopRadius: CGFloat = 6
     static let openTopRadius: CGFloat = 10
+}
+
+/// A brief message shown under the notch without opening the island.
+struct NotchToast: Identifiable, Equatable {
+    let id: String
+    /// The Inbox row to select if the pointer goes to the toast.
+    let itemID: String
+    let title: String
+    let body: String
+    let icon: NSImage?
+
+    static func == (lhs: NotchToast, rhs: NotchToast) -> Bool { lhs.id == rhs.id }
 }
 
 final class NotchState: ObservableObject {
@@ -48,6 +67,7 @@ final class NotchState: ObservableObject {
     @Published var isDropTargeted = false
     /// A file is being dragged over the island: show the "shelf or convert" drop targets.
     @Published var dragChooser = false
+    @Published var toast: NotchToast?
 
     /// Reasons the island must stay open even if the pointer leaves
     /// (e.g. a half-typed reply). Not published: only the controller reads it.
@@ -82,6 +102,7 @@ final class NotchController: NSObject {
     private var swipeConsumed = false
     private var lastSwipe = Date.distantPast
     private var dragIdleTicks = 0
+    private var toastWork: DispatchWorkItem?
 
     init(state: NotchState, panel: NotchPanel) {
         self.state = state
@@ -182,6 +203,16 @@ final class NotchController: NSObject {
 
     /// The strip that opens the island when touched: the notch plus any visible ears.
     private var triggerRect: CGRect {
+        if state.toast != nil {
+            // Reaching for a toast opens the island on that item.
+            let size = NotchMetrics.toastSize(notch: state.notchSize)
+            return CGRect(
+                x: screenFrame.midX - size.width / 2,
+                y: screenFrame.maxY - size.height,
+                width: size.width,
+                height: size.height + 40
+            )
+        }
         let ears = showsEars() ? 2 * NotchMetrics.earWidth : 0
         let width = state.notchSize.width + ears + 2 * NotchMetrics.closedTopRadius
         // Extends past the top edge so a pointer jammed against the screen top still counts.
@@ -305,6 +336,8 @@ final class NotchController: NSObject {
         guard !state.isOpen else { return }
         let dragging = NSEvent.pressedMouseButtons & 1 == 1
         willOpen(dragging)
+        toastWork?.cancel()
+        state.toast = nil
         state.isOpen = true
         panel.ignoresMouseEvents = false
         if Prefs.shared.hapticOnOpen {
@@ -331,6 +364,18 @@ final class NotchController: NSObject {
                 panel.orderFrontRegardless()
             }
         }
+    }
+
+    /// Flashes a message under the notch for a few seconds. Does nothing while the island is open.
+    func showToast(_ toast: NotchToast, seconds: TimeInterval = 5) {
+        guard !state.isOpen else { return }
+        toastWork?.cancel()
+        state.toast = toast
+        let work = DispatchWorkItem { [weak self] in
+            self?.state.toast = nil
+        }
+        toastWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
     /// Opens the island on its own for a few seconds (e.g. an agent needs approval).

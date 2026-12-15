@@ -16,6 +16,7 @@ final class AppModel {
     let timer = TimerModel()
     let weather = WeatherModel()
     let shelf = ShelfModel()
+    let inbox = InboxModel()
     let hookServer = HookServer()
 
     weak var controller: NotchController?
@@ -24,7 +25,7 @@ final class AppModel {
 
     /// The collapsed island grows "ears" when there is something worth a glance.
     var showsEars: Bool {
-        nowPlaying.track?.isPlaying == true || !agents.sessions.isEmpty || timer.isActive
+        nowPlaying.track?.isPlaying == true || !agents.sessions.isEmpty || timer.isActive || inbox.unreadTotal > 0
     }
 
     func start(smokeTest: Bool) {
@@ -51,6 +52,11 @@ final class AppModel {
             self.controller?.peek(tab: .home, seconds: 8)
         }
         weather.start()
+        inbox.onToast = { [weak self] toast in
+            guard Prefs.shared.showToasts else { return }
+            self?.controller?.showToast(toast)
+        }
+        if !smokeTest { inbox.start() }
 
         nowPlaying.start()
         agents.start()
@@ -98,7 +104,11 @@ final class AppModel {
     /// Decides which tab greets you when the island opens.
     private func chooseTab(dragging: Bool) {
         notch.dragChooser = dragging
-        if dragging {
+        if let toast = notch.toast, !dragging {
+            // Opened by reaching for a notification: go straight to it.
+            inbox.selection = toast.itemID
+            notch.tab = .inbox
+        } else if dragging {
             // Opened by dragging something onto the notch: the drop targets take over.
         } else if agents.attentionCount > 0 {
             notch.tab = .agents

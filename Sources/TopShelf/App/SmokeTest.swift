@@ -33,6 +33,20 @@ final class SmokeTest {
         // CI sends real hook events through the helper during the first few seconds.
         var delay = 10.0
         after(delay) { self.snapshot("collapsed") }
+        // A toast, the way a new text would arrive.
+        delay += 0.3
+        after(delay) {
+            controller.showToast(NotchToast(
+                id: "sample",
+                itemID: "chat:sample-1",
+                title: "Sam Rivera",
+                body: "Running 10 min late, grab a table if you get there first",
+                icon: AppDirectory.icon(for: InboxModel.messagesBundleID)
+            ), seconds: 3)
+        }
+        delay += 1.2
+        after(delay) { self.snapshot("toast") }
+        delay += 2.2
 
         let layout = model.layout
         let notch = model.notch
@@ -47,10 +61,11 @@ final class SmokeTest {
                 layout.select(0)
                 layout.editing = true
             }),
-            ("agents", {
+            ("inbox", {
                 layout.editing = false
-                notch.tab = .agents
+                notch.tab = .inbox
             }),
+            ("agents", { notch.tab = .agents }),
             ("images", { notch.tab = .images }),
             ("settings", { notch.tab = .settings }),
         ]
@@ -103,6 +118,24 @@ final class SmokeTest {
         model.shelf.persists = false
         model.shelf.add(urls: [Bundle.main.bundleURL, Bundle.main.bundleURL.appendingPathComponent("Contents/Info.plist")])
         model.timer.start()
+
+        let earlier = Date().addingTimeInterval(-900)
+        model.inbox.loadSample(
+            conversations: [
+                Conversation(id: "sample-1", name: nil, identifier: "Sam Rivera", isGroup: false, messages: [
+                    ChatMessage(id: 1, text: "Are we still on for lunch?", isFromMe: false, date: earlier, sender: "Sam Rivera", isRead: true),
+                    ChatMessage(id: 2, text: "Yes, noon at the usual place", isFromMe: true, date: earlier.addingTimeInterval(120), sender: nil, isRead: true),
+                    ChatMessage(id: 3, text: "Running 10 min late, grab a table if you get there first", isFromMe: false, date: Date().addingTimeInterval(-60), sender: "Sam Rivera", isRead: false),
+                ]),
+                Conversation(id: "sample-2", name: "Trail crew", identifier: "chat2", isGroup: true, messages: [
+                    ChatMessage(id: 4, text: "6am Saturday at the trailhead?", isFromMe: false, date: earlier.addingTimeInterval(-3000), sender: "Jordan", isRead: true),
+                ]),
+            ],
+            notifications: [
+                SystemNotification(id: "n1", appID: "com.apple.mail", title: "Build finished", subtitle: "TopShelf", body: "All checks passed on main.", date: Date().addingTimeInterval(-300)),
+                SystemNotification(id: "n2", appID: "com.apple.reminders", title: "Reminders", subtitle: nil, body: "Stretch after the run", date: earlier.addingTimeInterval(-1200)),
+            ]
+        )
 
         let now = Date()
         model.calendar.access = .granted

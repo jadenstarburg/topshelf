@@ -120,6 +120,8 @@ struct WidgetHost: View {
             CalendarView(model: model.calendar, size: slot.size)
         case .agents:
             AgentsWidget(state: state, agents: model.agents, size: slot.size)
+        case .inbox:
+            InboxWidget(state: state, inbox: model.inbox)
         case .timer:
             TimerWidget(timer: model.timer, size: slot.size)
         case .weather:
