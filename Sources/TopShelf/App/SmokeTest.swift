@@ -36,7 +36,7 @@ final class SmokeTest {
         // A toast, the way a new text would arrive.
         delay += 0.3
         after(delay) {
-            controller.showToast(NotchToast(
+            self.controller.showToast(NotchToast(
                 id: "sample",
                 itemID: "chat:sample-1",
                 title: "Sam Rivera",
@@ -50,10 +50,9 @@ final class SmokeTest {
 
         let layout = model.layout
         let notch = model.notch
-        let controller = self.controller
         let steps: [(String, () -> Void)] = [
             ("home", {
-                controller.peek(tab: .home, seconds: 120)
+                self.controller.peek(tab: .home, seconds: 120)
                 layout.select(0)
             }),
             ("home-tools", { layout.select(1) }),
