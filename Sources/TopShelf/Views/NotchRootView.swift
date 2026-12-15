@@ -61,6 +61,31 @@ struct PillButton: View {
     }
 }
 
+/// On/off switch drawn by hand. The system switch turns grey whenever its window
+/// isn't focused, which for a notch panel is nearly always.
+struct IslandToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 8) {
+            configuration.label
+            Capsule()
+                .fill(configuration.isOn ? Theme.accent : Color.white.opacity(0.18))
+                .frame(width: 28, height: 16)
+                .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                    Circle().fill(Color.white).padding(2)
+                }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { configuration.isOn.toggle() }
+        .animation(.easeOut(duration: 0.12), value: configuration.isOn)
+    }
+}
+
+/// Lets the first click on the panel land on a control instead of being
+/// swallowed to focus the window.
+final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 /// Everything drawn in the panel: the island in its collapsed or open form.
 struct NotchRootView: View {
     @ObservedObject var state: NotchState

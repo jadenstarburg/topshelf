@@ -56,8 +56,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     section("General") {
                         Toggle(isOn: $launchAtLogin) { label("Open at login") }
-                            .toggleStyle(.switch)
-                            .controlSize(.mini)
+                            .toggleStyle(IslandToggleStyle())
                             .onChange(of: launchAtLogin) { _, enabled in
                                 LoginItem.set(enabled)
                                 launchAtLogin = LoginItem.isEnabled
@@ -124,8 +123,7 @@ struct SettingsView: View {
 
     private func toggle(_ title: String, _ binding: Binding<Bool>) -> some View {
         Toggle(isOn: binding) { label(title) }
-            .toggleStyle(.switch)
-            .controlSize(.mini)
+            .toggleStyle(IslandToggleStyle())
     }
 
     private func visibility(of calendarID: String) -> Binding<Bool> {

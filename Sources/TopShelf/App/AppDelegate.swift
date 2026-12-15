@@ -27,7 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             agents: model.agents,
             model: model
         )
-        let hosting = NSHostingView(rootView: root)
+        let hosting = FirstMouseHostingView(rootView: root)
         hosting.sizingOptions = []
         hosting.frame = NSRect(x: 0, y: 0, width: 760, height: 380)
         hosting.autoresizingMask = [.width, .height]

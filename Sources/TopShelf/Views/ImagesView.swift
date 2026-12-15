@@ -21,8 +21,7 @@ struct ImagesView: View {
                 Label("Remove background", systemImage: "person.and.background.dotted")
                     .font(.system(size: 12, weight: .medium))
             }
-            .toggleStyle(.switch)
-            .controlSize(.small)
+            .toggleStyle(IslandToggleStyle())
 
             optionRow("Format") {
                 Picker("", selection: $model.options.format) {

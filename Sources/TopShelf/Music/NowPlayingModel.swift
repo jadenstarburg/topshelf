@@ -274,7 +274,10 @@ final class MediaRemoteStream {
             }
             let snapshot = info
             let changed = artworkChanged
-            DispatchQueue.main.async { self.onUpdate?(snapshot, changed) }
+            DispatchQueue.main.async {
+                guard !self.stopping else { return }
+                self.onUpdate?(snapshot, changed)
+            }
         }
         // A single update should never be this large; drop it rather than grow forever.
         if buffer.count > 32 * 1024 * 1024 { buffer.removeAll() }
