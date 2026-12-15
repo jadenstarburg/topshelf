@@ -22,12 +22,40 @@ jobs:
           sw_vers
           swift --version
 
+      # Signs with the certificate in the SIGNING_P12 secret so every build has
+      # the same identity and macOS keeps its permissions across updates.
+      # Without the secret the build still works, with an ad-hoc signature.
+      - name: Set up signing identity
+        env:
+          SIGNING_P12: ${{ secrets.SIGNING_P12 }}
+        run: |
+          if [ -z "$SIGNING_P12" ]; then
+            echo "No SIGNING_P12 secret: building with an ad-hoc signature."
+            exit 0
+          fi
+          KEYCHAIN="$RUNNER_TEMP/topshelf-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          echo "$SIGNING_P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security import "$RUNNER_TEMP/signing.p12" -k "$KEYCHAIN" -P topshelf -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/signing.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          IDENTITY=$(security find-identity -p codesigning "$KEYCHAIN" | awk '/TopShelf Local Signing/ {print $2; exit}')
+          test -n "$IDENTITY"
+          echo "Signing as certificate $IDENTITY"
+          echo "SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          echo "SIGN_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+
       - name: Build app
         run: ./scripts/build-app.sh
 
       - name: Verify signature and bundle layout
         run: |
           codesign --verify --deep --strict --verbose=2 build/TopShelf.app
+          codesign -dvv build/TopShelf.app 2>&1 | grep -E "Authority|Signature|Identifier|TeamIdentifier" || true
           find build/TopShelf.app -maxdepth 3 | sort
 
       - name: Now-playing adapter responds

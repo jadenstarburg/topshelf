@@ -18,9 +18,16 @@ VENDOR="$ROOT/build/vendor"
 ADAPTER_REPO="https://github.com/ungive/mediaremote-adapter.git"
 ADAPTER_COMMIT="9e9dcbe4f05e322a35e818c256b3e960c3a74f28"
 
-# Use a real certificate name here to keep privacy permissions across rebuilds,
-# e.g. SIGN_IDENTITY="Apple Development: you@example.com (TEAMID)". "-" = ad-hoc.
+# Signing identity. "-" means ad-hoc: fine for trying things, but macOS then
+# treats every build as a new app and forgets its privacy permissions.
+# CI sets SIGN_IDENTITY (a certificate hash) and SIGN_KEYCHAIN from the
+# SIGNING_P12 secret so releases keep one stable identity. Locally you can use
+# the name of any code-signing certificate in your keychain.
 SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+SIGN_ARGS=(--force --sign "$SIGN_IDENTITY")
+if [ -n "${SIGN_KEYCHAIN:-}" ]; then
+    SIGN_ARGS+=(--keychain "$SIGN_KEYCHAIN")
+fi
 
 echo "==> Compiling TopShelf"
 swift build -c release
@@ -78,9 +85,11 @@ cp "$ADAPTER_SRC/bin/mediaremote-adapter.pl" "$APP/Contents/Resources/mediaremot
 cp "$ADAPTER_SRC/LICENSE" "$APP/Contents/Resources/MediaRemoteAdapter-LICENSE.txt"
 
 echo "==> Signing ($SIGN_IDENTITY)"
-codesign --force --sign "$SIGN_IDENTITY" "$APP/Contents/Frameworks/MediaRemoteAdapter.framework"
-codesign --force --sign "$SIGN_IDENTITY" "$APP/Contents/Helpers/topshelf-hook"
-codesign --force --sign "$SIGN_IDENTITY" "$APP"
+codesign "${SIGN_ARGS[@]}" "$APP/Contents/Frameworks/MediaRemoteAdapter.framework"
+codesign "${SIGN_ARGS[@]}" "$APP/Contents/Helpers/topshelf-hook"
+codesign "${SIGN_ARGS[@]}" "$APP"
+# What macOS uses to recognise the app when it remembers a permission.
+codesign -d -r- "$APP" 2>&1 | sed -n 's/^designated => /    identity: /p'
 
 echo "==> Built $APP"
 
