@@ -188,10 +188,13 @@ struct WeatherWidget: View {
                     }
                     Spacer(minLength: 0)
                 }
-                Text(prefs.weatherCity)
-                    .font(.system(size: 10))
-                    .foregroundStyle(Theme.tertiary)
-                    .lineLimit(1)
+                // The city is the first thing to go when a small widget is short on height.
+                if size != .small || height >= 62 {
+                    Text(prefs.weatherCity)
+                        .font(.system(size: 10))
+                        .foregroundStyle(Theme.tertiary)
+                        .lineLimit(1)
+                }
                 HStack(spacing: 8) {
                     if let high = now.high, let low = now.low {
                         Label("\(degrees(high)) / \(degrees(low))", systemImage: "thermometer.medium")
@@ -522,16 +525,33 @@ struct RemindersWidget: View {
             }
             .buttonStyle(.plain)
             .help("Mark as done")
-            Text(item.title)
-                .font(.system(size: 12))
-                .lineLimit(1)
-            Spacer(minLength: 2)
-            if let label = item.dueLabel(at: now) {
-                Text(label)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(overdue ? Theme.danger : Theme.tertiary)
+            if size == .large {
+                // Room to spare: the due date sits beside the title.
+                Text(item.title)
+                    .font(.system(size: 12))
                     .lineLimit(1)
-                    .fixedSize()
+                Spacer(minLength: 2)
+                if let label = item.dueLabel(at: now) {
+                    Text(label)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(overdue ? Theme.danger : Theme.tertiary)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            } else {
+                // Narrow column: give the title the full width, date underneath.
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(item.title)
+                        .font(.system(size: 12))
+                        .lineLimit(1)
+                    if let label = item.dueLabel(at: now) {
+                        Text(label)
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(overdue ? Theme.danger : Theme.tertiary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
             }
         }
     }
