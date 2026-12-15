@@ -58,6 +58,17 @@ jobs:
           codesign -dvv build/TopShelf.app 2>&1 | grep -E "Authority|Signature|Identifier|TeamIdentifier" || true
           find build/TopShelf.app -maxdepth 3 | sort
 
+      # The script people run on their own Mac to create a certificate. Checked
+      # here against a throwaway keychain so it can't rot unnoticed.
+      - name: Local signing script works
+        run: |
+          TEST_KEYCHAIN="$RUNNER_TEMP/cert-script-test.keychain-db"
+          security create-keychain -p test "$TEST_KEYCHAIN"
+          security unlock-keychain -p test "$TEST_KEYCHAIN"
+          TOPSHELF_KEYCHAIN="$TEST_KEYCHAIN" ./scripts/make-signing-cert.sh --install
+          security find-identity -p codesigning "$TEST_KEYCHAIN" | grep "TopShelf Local Signing"
+          security delete-keychain "$TEST_KEYCHAIN"
+
       - name: Now-playing adapter responds
         run: |
           APP=build/TopShelf.app/Contents

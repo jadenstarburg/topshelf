@@ -1,0 +1,89 @@
+# TopShelf
+
+A macOS notch dashboard for one person (the repo owner). Touch the notch and it opens; move away and it closes. Swift + SwiftUI + AppKit, built with Swift Package Manager, no Xcode project. `README.md` is the user-facing guide, including a "which file to edit" table. This file is what you need to work on it.
+
+## Working loop on the owner's Mac
+
+```bash
+./scripts/build-app.sh --install
+```
+
+Builds, replaces `/Applications/TopShelf.app`, relaunches. Do this after every change so the owner sees it. About 20 seconds.
+
+To check your own work before handing it over, render every screen with sample data and look at the PNGs:
+
+```bash
+./scripts/build-app.sh && build/TopShelf.app/Contents/MacOS/TopShelf --smoke-test
+```
+
+Screenshots land in `./smoke/` (quit the running TopShelf first; a second copy exits immediately). They are transparent PNGs of the panel, so the glass background does not show; for the glass, take a real screen capture.
+
+**Look at every screenshot your change could touch, including `collapsed.png` and `toast.png`.** A layout bug shipped once because only the open-state images were reviewed.
+
+## Signing: do this before the first local build
+
+macOS ties privacy permissions (Full Disk Access, Calendar, Reminders, Contacts, Automation) to the signing identity. Releases from GitHub are signed with a self-signed certificate held in the `SIGNING_P12` Actions secret. Local builds must use the same certificate or every build resets the owner's permissions.
+
+```bash
+./scripts/make-signing-cert.sh --install
+```
+
+That creates a certificate in the login keychain (`build-app.sh` finds it automatically) and puts the matching secret value on the clipboard. The owner then has to paste it into the `SIGNING_P12` secret on GitHub; say so, and wait for them. The first build with a new certificate asks for all permissions once more; after that they stick. If `build-app.sh` prints "ad-hoc signed", stop and fix signing before installing over the owner's copy.
+
+## Releases
+
+Every push to `main` runs `.github/workflows/build.yml` on a macOS runner: build, sign, smoke test, publish a rolling `latest` release with `TopShelf.zip` and the screenshots. macOS runner minutes on a private repo are billed at 10x, so don't push speculative commits. The owner has no terminal habit; give them exact steps and the release link, not git instructions.
+
+## Layout of the code
+
+| Folder | What lives there |
+| --- | --- |
+| `Sources/TopShelf/Notch` | The panel, hover state machine, sizes (`NotchMetrics`), toast and tab definitions |
+| `Sources/TopShelf/Views` | All SwiftUI. `NotchRootView` is the root and holds `Theme`; one file per tab; `Widgets.swift` for Home widgets |
+| `Sources/TopShelf/Home` | Widget layout model (`HomeLayout`, `WidgetKind`) and the timer, weather, shelf, reminders models |
+| `Sources/TopShelf/Inbox` | Notification and Messages readers (`Sources.swift`), `InboxModel`, Duet helper |
+| `Sources/TopShelf/Agents` | Hook server, hook installer, session store, terminal typing, cloud sessions |
+| `Sources/TopShelf/Music`, `Calendar`, `Images` | One model each |
+| `Sources/TopShelf/App` | `AppModel` (wires everything), `AppDelegate`, `SmokeTest` |
+| `Sources/topshelf-hook` | Tiny CLI that agent hooks run; forwards to the app over a unix socket |
+
+Adding a Home widget: a `case` in `WidgetKind`, a view, and a `case` in `WidgetHost.content`. Give new widgets sample data in `SmokeTest` so they appear in a screenshot.
+
+## Code conventions that matter here
+
+- Swift 5 language mode on purpose. No `async`/`await`, no `@MainActor` annotations on our own types; hop threads with `DispatchQueue`. This sidesteps strict-concurrency errors.
+- Never mutate a captured local `var` inside a dispatched closure; use `Box` (in `Support/Shell.swift`).
+- Timer and NotificationCenter targets must be `NSObject` subclasses.
+- `private` stored properties in a `View` must be property wrappers with defaults (`@State private var x = ...`), or the memberwise initializer becomes private.
+- Run AppleScript through `Shell.appleScript` with arguments passed as `argv`, never string-interpolated.
+- Comments explain why, in plain language; the owner reads this code to customize it.
+
+## Layout gotchas
+
+- The island is a `ZStack` with a fixed frame. Any child whose minimum size exceeds that frame makes the stack overflow and re-centre, shifting everything. Keep oversized layers out of the collapsed state (see `IslandBackground`).
+- Widgets get their usable height from `@Environment(\.widgetHeight)` and must degrade when it is small. Usable height is about 160 pt at the default setting on a 13-inch screen.
+- The panel is click-through while collapsed (`ignoresMouseEvents`). Nothing in the collapsed island or a toast can be clicked; reaching for it opens the island instead.
+- The panel rarely has keyboard focus, so system controls draw greyed out. Use `IslandToggleStyle`, `PillButton`, `IconButton` rather than stock toggles and buttons.
+- While typing in a text field, set a lock (`state.setLock`) so the island does not close when the pointer drifts off, and clear it on disappear.
+
+## Decisions the owner has made (don't re-ask)
+
+- Open island is at most a quarter of the screen height (Settings > Max height).
+- Glass panel with a black cap by the notch; collapsed state stays black.
+- Home is pages of widget slots; the agent strip only appears when a session needs attention.
+- Inbox reads the notification and Messages databases with Full Disk Access; the owner turns off system banners per app themselves.
+- Claude Duet: no chat in the notch (Duet has no interface for other apps). Its notifications show in the Inbox and a button opens the app.
+- Cloud Claude Code sessions: pinned by link, message via `claude -p ... --cloud <id>`, no live status (no API for it).
+
+## Things that depend on undocumented macOS behaviour
+
+Expect these to break on some macOS update, and check them first when the owner reports "X went blank":
+
+- System-wide now playing: the vendored MediaRemote adapter run through `/usr/bin/perl` (`ADAPTER_COMMIT` in `scripts/build-app.sh`; bump it to pick up upstream fixes). Falls back to AppleScript for Spotify and Music.
+- Notifications: `~/Library/Group Containers/group.com.apple.usernoted/db2/db`.
+- Messages: `~/Library/Messages/chat.db`, including the `attributedBody` typedstream decoder.
+- Typing replies into Terminal / iTerm via AppleScript.
+
+## What has never been verified on real hardware
+
+CI has no notch, no Full Disk Access and no real data, so these were only exercised with sample data or not at all: reading the real notification and Messages databases, sending a text, real Claude Code and Codex hook sessions and typed replies, background removal, swipe paging, the drag-and-drop chooser, the timer sound, and how the glass looks over a wallpaper. Treat the owner's first report on any of these as new information, not as user error.

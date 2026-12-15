@@ -23,7 +23,17 @@ ADAPTER_COMMIT="9e9dcbe4f05e322a35e818c256b3e960c3a74f28"
 # CI sets SIGN_IDENTITY (a certificate hash) and SIGN_KEYCHAIN from the
 # SIGNING_P12 secret so releases keep one stable identity. Locally you can use
 # the name of any code-signing certificate in your keychain.
-SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+#
+# On your own Mac, run ./scripts/make-signing-cert.sh --install once; the
+# certificate it creates is picked up here automatically.
+if [ -z "${SIGN_IDENTITY:-}" ]; then
+    SIGN_IDENTITY="$(security find-identity -p codesigning 2>/dev/null | awk '/TopShelf Local Signing/ {print $2; exit}')"
+    if [ -z "$SIGN_IDENTITY" ]; then
+        SIGN_IDENTITY="-"
+        echo "note: no signing certificate found, so this build is ad-hoc signed and macOS" >&2
+        echo "      will ask for its permissions again. See scripts/make-signing-cert.sh." >&2
+    fi
+fi
 SIGN_ARGS=(--force --sign "$SIGN_IDENTITY")
 if [ -n "${SIGN_KEYCHAIN:-}" ]; then
     SIGN_ARGS+=(--keychain "$SIGN_KEYCHAIN")

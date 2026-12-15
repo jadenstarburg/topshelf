@@ -37,6 +37,10 @@ xattr -dr com.apple.quarantine /Applications/TopShelf.app
 open /Applications/TopShelf.app
 ```
 
+### Working on it with Claude Code on your Mac
+
+Clone the repo, start Claude Code in the folder, and ask for changes; it rebuilds and relaunches the app after each one, so there's nothing to download. `CLAUDE.md` holds the project notes it needs. Set up signing first (see "Things to know") so your permissions survive each rebuild.
+
 ### From source
 
 Needs the Xcode Command Line Tools (`xcode-select --install`). No Xcode project required.
@@ -120,7 +124,7 @@ That loads sample data, saves a PNG of every tab into `./smoke/`, and exits.
 
 ## Things to know
 
-- **Permissions survive updates** because release builds are signed with one self-signed certificate, stored as the `SIGNING_P12` repository secret. macOS remembers permissions for "TopShelf signed by that certificate", so a new build keeps them. Builds made without the secret (a fork, or `./scripts/build-app.sh` on your own Mac) are ad-hoc signed and macOS treats each one as a new app. `scripts/make-signing-cert.sh` makes a replacement certificate if this one ever expires or leaks.
+- **Permissions survive updates** because release builds are signed with one self-signed certificate, stored as the `SIGNING_P12` repository secret. macOS remembers permissions for "TopShelf signed by that certificate", so a new build keeps them. Builds made without the secret (a fork, or `./scripts/build-app.sh` on your own Mac) are ad-hoc signed and macOS treats each one as a new app. To build on your own Mac with the same identity, run `./scripts/make-signing-cert.sh --install` once and paste the value it copies into the `SIGNING_P12` secret; `build-app.sh` then signs local builds with it automatically.
 - **The download still needs the `xattr` command.** Skipping that requires Apple notarization, which needs a paid Apple Developer account.
 - **System-wide now playing** relies on [MediaRemote Adapter](https://github.com/ungive/mediaremote-adapter) (BSD 3-Clause), because Apple restricts that data to its own processes. If a macOS update breaks it, TopShelf falls back to talking to Spotify and Music directly, and bumping `ADAPTER_COMMIT` in `scripts/build-app.sh` usually restores full coverage.
 - **Weather** comes from [Open-Meteo](https://open-meteo.com), which needs no account. The only thing sent is the latitude and longitude of the city you set in Settings.
