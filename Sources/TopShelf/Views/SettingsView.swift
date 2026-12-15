@@ -99,6 +99,20 @@ struct SettingsView: View {
                             .controlSize(.small)
                             .frame(width: 130)
                         }
+                        HStack(spacing: 4) {
+                            label("Notch height")
+                            IconButton(symbol: "minus", size: 9, tint: Theme.secondary, help: "Shorter") {
+                                prefs.notchHeightAdjustment = max(-4, prefs.notchHeightAdjustment - 1)
+                            }
+                            Text(String(format: "%+.0f pt", prefs.notchHeightAdjustment))
+                                .font(.system(size: 10, weight: .medium).monospacedDigit())
+                                .foregroundStyle(Theme.secondary)
+                                .frame(width: 34)
+                            IconButton(symbol: "plus", size: 9, tint: Theme.secondary, help: "Taller") {
+                                prefs.notchHeightAdjustment = min(12, prefs.notchHeightAdjustment + 1)
+                            }
+                        }
+                        .help("Nudge the collapsed island until it covers the real notch exactly")
                         toggle("Haptic tap when it opens", $prefs.hapticOnOpen)
                         HStack(spacing: 6) {
                             label("Hover delay")

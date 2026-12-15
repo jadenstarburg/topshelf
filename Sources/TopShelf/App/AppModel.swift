@@ -89,7 +89,14 @@ final class AppModel {
         controller.showsEars = { [weak self] in self?.showsEars ?? false }
         controller.willOpen = { [weak self] dragging in self?.chooseTab(dragging: dragging) }
         controller.onSwipe = { [weak self] direction in self?.layout.go(by: direction) }
+        // Size settings take effect as soon as they change.
         Prefs.shared.$maxHeightFraction
+            .dropFirst()
+            .sink { [weak controller] _ in
+                DispatchQueue.main.async { controller?.reposition() }
+            }
+            .store(in: &cancellables)
+        Prefs.shared.$notchHeightAdjustment
             .dropFirst()
             .sink { [weak controller] _ in
                 DispatchQueue.main.async { controller?.reposition() }

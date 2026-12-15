@@ -173,7 +173,10 @@ final class NotchController: NSObject {
             let right = screen.auxiliaryTopRightArea?.width ?? 0
             var width = screen.frame.width - left - right
             if left <= 0 || right <= 0 || width < 100 || width > 420 { width = 200 }
-            state.notchSize = CGSize(width: width, height: inset)
+            // macOS rounds the notch height down, which leaves the real notch poking
+            // out under the island. A small, user-tunable extra hides it.
+            let height = max(20, inset + CGFloat(Prefs.shared.notchHeightAdjustment))
+            state.notchSize = CGSize(width: width, height: height)
             state.hasNotch = true
         } else {
             let menuBar = screen.frame.maxY - screen.visibleFrame.maxY

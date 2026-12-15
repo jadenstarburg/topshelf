@@ -103,6 +103,7 @@ Everything is plain Swift and SwiftUI in `Sources/TopShelf`:
 | Image presets (sizes, file-size targets, formats) | `Images/ImageTools.swift` (`ImageOptions`, `OutputFormat`) |
 | Where notifications and texts are read from | `Inbox/Sources.swift` |
 | What counts as unread, what gets a toast | `Inbox/InboxModel.swift` |
+| Collapsed island not matching your notch | Settings > Notch height (nudges it a point at a time) |
 | How tall the island may get | Settings > Max height, or `NotchMetrics` in `Notch/NotchController.swift` |
 | How agent events map to statuses | `Agents/AgentStore.swift` (`handle`) |
 | Which terminals can be typed into | `Agents/TerminalBridge.swift` |

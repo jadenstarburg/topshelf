@@ -33,6 +33,9 @@ final class Prefs: ObservableObject {
     @Published var showToasts: Bool { didSet { defaults.set(showToasts, forKey: "showToasts") } }
     /// Bundle ids whose notifications never flash in the notch (they still list in the Inbox).
     @Published var mutedApps: [String] { didSet { defaults.set(mutedApps, forKey: "mutedApps") } }
+    /// Points added to the notch height macOS reports. The physical notch is a
+    /// touch taller than the reported value, so the default covers the difference.
+    @Published var notchHeightAdjustment: Double { didSet { defaults.set(notchHeightAdjustment, forKey: "notchHeightAdjustment") } }
     /// How far down the screen the open island may reach (0.25 = a quarter).
     @Published var maxHeightFraction: Double { didSet { defaults.set(maxHeightFraction, forKey: "maxHeightFraction") } }
     /// Weather location (set from Settings by typing a city) and units.
@@ -52,6 +55,7 @@ final class Prefs: ObservableObject {
             "discoverClaudeSessions": true,
             "saveNextToOriginal": true,
             "maxHeightFraction": 0.25,
+            "notchHeightAdjustment": 2.0,
             "showToasts": true,
             "weatherCity": "Bella Vista, Arkansas",
             "weatherLatitude": 36.47,
@@ -67,6 +71,7 @@ final class Prefs: ObservableObject {
         saveNextToOriginal = store.bool(forKey: "saveNextToOriginal")
         hiddenCalendarIDs = store.stringArray(forKey: "hiddenCalendarIDs") ?? []
         maxHeightFraction = store.double(forKey: "maxHeightFraction")
+        notchHeightAdjustment = store.double(forKey: "notchHeightAdjustment")
         showToasts = store.bool(forKey: "showToasts")
         mutedApps = store.stringArray(forKey: "mutedApps") ?? []
         weatherCity = store.string(forKey: "weatherCity") ?? "Bella Vista, Arkansas"
