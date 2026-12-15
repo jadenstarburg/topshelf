@@ -85,9 +85,31 @@ struct IslandToggleStyle: ToggleStyle {
     }
 }
 
-/// Lets the first click on the panel land on a control instead of being
-/// swallowed to focus the window.
-final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+/// Lets tests switch the notch safe-area handling on and off.
+protocol SafeAreaControlling: AnyObject {
+    func setScreenSafeAreaIgnored(_ ignored: Bool)
+}
+
+/// The view that hosts the island.
+///
+/// On a screen with a notch, macOS reports the notch strip as a "safe area" and
+/// SwiftUI moves content out of it. The island lives in exactly that strip, so
+/// the safe area is switched off here; otherwise its contents end up shifted.
+/// It also lets the first click land on a control instead of being swallowed
+/// to focus the window.
+final class FirstMouseHostingView<Content: View>: NSHostingView<Content>, SafeAreaControlling {
+    private var ignoresScreenSafeArea = true
+
+    override var safeAreaInsets: NSEdgeInsets {
+        ignoresScreenSafeArea ? NSEdgeInsets() : super.safeAreaInsets
+    }
+
+    func setScreenSafeAreaIgnored(_ ignored: Bool) {
+        ignoresScreenSafeArea = ignored
+        safeAreaRegions = ignored ? [] : .all
+        needsLayout = true
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 

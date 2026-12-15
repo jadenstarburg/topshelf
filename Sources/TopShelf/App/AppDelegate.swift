@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         let hosting = FirstMouseHostingView(rootView: root)
         hosting.sizingOptions = []
+        hosting.setScreenSafeAreaIgnored(true)
         hosting.frame = NSRect(x: 0, y: 0, width: 760, height: 380)
         hosting.autoresizingMask = [.width, .height]
         panel.contentView = hosting
