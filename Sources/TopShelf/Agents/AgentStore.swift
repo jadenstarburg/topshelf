@@ -83,7 +83,7 @@ struct AgentSession: Identifiable {
 }
 
 /// Live state of every local coding-agent session, fed by hook events.
-final class AgentStore: ObservableObject {
+final class AgentStore: NSObject, ObservableObject {
     @Published var sessions: [AgentSession] = []
 
     /// A session just started needing you (approval or a question).

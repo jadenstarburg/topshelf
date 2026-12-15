@@ -254,9 +254,9 @@ final class NotchController: NSObject {
         panel.ignoresMouseEvents = true
         if panel.isKeyWindow {
             // Hand keyboard focus back to whatever app was in front.
-            panel.makeFirstResponder(nil)
             let panel = self.panel
             let state = self.state
+            panel.makeFirstResponder(nil)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                 guard !state.isOpen, panel.isKeyWindow else { return }
                 panel.orderOut(nil)

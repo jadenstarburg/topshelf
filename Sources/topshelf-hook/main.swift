@@ -62,7 +62,7 @@ func procInfo(_ pid: pid_t) -> ProcInfo? {
 
     var tty: String?
     let device = info.kp_eproc.e_tdev
-    if device != -1, let cName = devname(device, S_IFCHR) {
+    if device != -1, let cName = devname(device, mode_t(S_IFCHR)) {
         let name = String(cString: cName)
         if !name.isEmpty, !name.hasPrefix("?") { tty = "/dev/" + name }
     }

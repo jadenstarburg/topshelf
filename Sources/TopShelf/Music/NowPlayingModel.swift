@@ -296,7 +296,7 @@ final class MediaRemoteStream {
 
 // MARK: - Fallback source (Spotify and Music over AppleScript)
 
-final class ScriptedPlayers {
+final class ScriptedPlayers: NSObject {
     var onUpdate: ((Track?, NSImage?) -> Void)?
 
     private struct Player {

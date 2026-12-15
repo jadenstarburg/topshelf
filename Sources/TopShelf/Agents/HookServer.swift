@@ -22,8 +22,8 @@ final class HookConnection {
 
     /// Must be called on `queue`.
     func start(onMessage: @escaping ([String: Any], HookConnection) -> Void) {
-        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
         let fd = self.fd
+        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
         // The handler holds `self` strongly on purpose: the connection stays alive
         // until it is closed, then the cancel handler releases everything.
         source.setEventHandler {

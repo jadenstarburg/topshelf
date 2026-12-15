@@ -107,12 +107,12 @@ final class ImageToolsModel: ObservableObject {
             if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
                 _ = provider.loadObject(ofClass: URL.self) { [weak self] url, _ in
                     guard let url else { return }
-                    DispatchQueue.main.async { self?.add(urls: [url]) }
+                    DispatchQueue.main.async { [weak self] in self?.add(urls: [url]) }
                 }
             } else if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
                 provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { [weak self] data, _ in
                     guard let data, let url = ImageProcessor.writeTemporary(data) else { return }
-                    DispatchQueue.main.async { self?.add(urls: [url]) }
+                    DispatchQueue.main.async { [weak self] in self?.add(urls: [url]) }
                 }
             }
         }
@@ -324,7 +324,7 @@ enum ImageProcessor {
 
     static func encode(_ image: CGImage, type: UTType, quality: Double) -> Data? {
         let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else {
+        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, type.identifier as CFString, 1, nil) else {
             return nil
         }
         let properties: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: quality]

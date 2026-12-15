@@ -40,8 +40,8 @@ enum TerminalBridge {
         }
 
         if let pane = session.tmuxPane, let tmux = tmuxCandidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
-            var prefix: [String] = []
-            if let socket = session.tmux?.split(separator: ",").first { prefix = ["-S", String(socket)] }
+            let socketPath = session.tmux?.split(separator: ",").first.map(String.init)
+            let prefix: [String] = socketPath.map { ["-S", $0] } ?? []
             Shell.run(tmux, prefix + ["send-keys", "-t", pane, "-l", "--", message]) { typed in
                 guard typed.ok else {
                     fallback(message, session: session, reason: typed.stderr.firstLine, completion: completion)
@@ -178,8 +178,8 @@ enum TerminalBridge {
                 return
             }
         }
-        let bundleID = session.bundleID ?? session.termProgram.flatMap { bundleIDs[$0] }
-        guard let bundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return }
+        guard let bundleID = session.bundleID ?? session.termProgram.flatMap({ bundleIDs[$0] }),
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return }
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
     }
 }

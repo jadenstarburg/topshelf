@@ -23,7 +23,7 @@ struct CalSource: Identifiable, Equatable {
 
 /// Reads the calendars configured in the macOS Calendar app (iCloud, Google,
 /// Exchange, ...) through EventKit.
-final class CalendarModel: ObservableObject {
+final class CalendarModel: NSObject, ObservableObject {
     enum Access { case unknown, granted, denied }
 
     @Published var access: Access = .unknown
@@ -54,7 +54,7 @@ final class CalendarModel: ObservableObject {
         }
 
         switch EKEventStore.authorizationStatus(for: .event) {
-        case .fullAccess, .authorized:
+        case .fullAccess:
             access = .granted
             reload()
         case .notDetermined:
@@ -93,36 +93,42 @@ final class CalendarModel: ObservableObject {
         queue.async { [weak self] in
             let allCalendars = store.calendars(for: .event)
             let sources = allCalendars
-                .map { CalSource(id: $0.calendarIdentifier, title: $0.title, color: $0.color ?? .systemBlue) }
+                .map { calendar -> CalSource in
+                    let color: NSColor = calendar.color ?? NSColor.systemBlue
+                    return CalSource(id: calendar.calendarIdentifier, title: calendar.title, color: color)
+                }
                 .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
 
             let visible = allCalendars.filter { !hidden.contains($0.calendarIdentifier) }
-            var loaded: [CalEvent] = []
+            var events: [CalEvent] = []
             if !visible.isEmpty {
                 let startOfDay = Calendar.current.startOfDay(for: Date())
                 let end = Calendar.current.date(byAdding: .day, value: daysAhead, to: startOfDay) ?? startOfDay.addingTimeInterval(172_800)
                 let predicate = store.predicateForEvents(withStart: startOfDay, end: end, calendars: visible)
-                loaded = store.events(matching: predicate)
-                    .filter { event in
-                        // Skip meetings you declined.
-                        let me = event.attendees?.first(where: { $0.isCurrentUser })
-                        return me?.participantStatus != .declined && event.status != .canceled
-                    }
-                    .map { event in
-                        CalEvent(
-                            id: (event.eventIdentifier ?? UUID().uuidString) + "@\(event.startDate.timeIntervalSince1970)",
-                            title: event.title?.nonEmpty ?? "(No title)",
-                            start: event.startDate,
-                            end: event.endDate,
-                            isAllDay: event.isAllDay,
-                            color: event.calendar?.color ?? .systemBlue,
-                            location: event.location?.nonEmpty,
-                            joinURL: CalendarModel.joinURL(for: event),
-                            calendarID: event.calendar?.calendarIdentifier ?? ""
-                        )
-                    }
-                    .sorted { $0.start < $1.start }
+                for event in store.events(matching: predicate) {
+                    // Skip cancelled events and meetings you declined.
+                    let me = event.attendees?.first(where: { $0.isCurrentUser })
+                    if me?.participantStatus == .declined || event.status == .canceled { continue }
+                    guard let start: Date = event.startDate, let finish: Date = event.endDate else { continue }
+                    let identifier: String = event.eventIdentifier ?? UUID().uuidString
+                    let title: String = event.title ?? ""
+                    let color: NSColor = event.calendar?.color ?? NSColor.systemBlue
+                    let calendarID: String = event.calendar?.calendarIdentifier ?? ""
+                    events.append(CalEvent(
+                        id: "\(identifier)@\(start.timeIntervalSince1970)",
+                        title: title.nonEmpty ?? "(No title)",
+                        start: start,
+                        end: finish,
+                        isAllDay: event.isAllDay,
+                        color: color,
+                        location: event.location?.nonEmpty,
+                        joinURL: CalendarModel.joinURL(for: event),
+                        calendarID: calendarID
+                    ))
+                }
+                events.sort { $0.start < $1.start }
             }
+            let loaded = events
             DispatchQueue.main.async {
                 guard let self else { return }
                 if self.calendars != sources { self.calendars = sources }
