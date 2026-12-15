@@ -13,7 +13,7 @@ Requires macOS 14 or later.
 
 ### From a CI build
 
-1. Open the latest run under the repo's **Actions** tab and download the `TopShelf` artifact.
+1. Open the repo's **Releases** page and download `TopShelf.zip` from **TopShelf (latest build)**. Every push to `main` replaces it.
 2. Unzip it and move `TopShelf.app` to `/Applications`.
 3. The build isn't notarized, so clear the download flag once, then open it:
 

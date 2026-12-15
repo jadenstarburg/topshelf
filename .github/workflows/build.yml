@@ -12,6 +12,8 @@ jobs:
   build:
     runs-on: macos-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -60,6 +62,18 @@ jobs:
         if: always()
         run: |
           if [ -d build/TopShelf.app ]; then ditto -c -k --keepParent build/TopShelf.app TopShelf.zip; fi
+
+      # A rolling "latest" release: one stable place to download the newest build.
+      - name: Publish latest release
+        if: success() && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest TopShelf.zip smoke/*.png \
+            --target "$GITHUB_SHA" \
+            --title "TopShelf (latest build)" \
+            --notes "Built from commit $GITHUB_SHA. Download TopShelf.zip, unzip, move to Applications, then run: xattr -dr com.apple.quarantine /Applications/TopShelf.app"
 
       - uses: actions/upload-artifact@v4
         if: always()
