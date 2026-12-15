@@ -1,0 +1,151 @@
+import AppKit
+import Combine
+import EventKit
+
+struct CalEvent: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let start: Date
+    let end: Date
+    let isAllDay: Bool
+    let color: NSColor
+    let location: String?
+    /// Zoom / Meet / Teams / Webex link found on the event, if any.
+    let joinURL: URL?
+    let calendarID: String
+}
+
+struct CalSource: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let color: NSColor
+}
+
+/// Reads the calendars configured in the macOS Calendar app (iCloud, Google,
+/// Exchange, ...) through EventKit.
+final class CalendarModel: ObservableObject {
+    enum Access { case unknown, granted, denied }
+
+    @Published var access: Access = .unknown
+    @Published var events: [CalEvent] = []
+    @Published var calendars: [CalSource] = []
+
+    private let store = EKEventStore()
+    private let queue = DispatchQueue(label: "topshelf.calendar", qos: .utility)
+    private var timer: Timer?
+    private var cancellable: AnyCancellable?
+
+    /// How far ahead to look. Today plus tomorrow keeps the list relevant.
+    private let daysAhead = 2
+
+    func start(requestIfNeeded: Bool) {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(storeChanged),
+            name: .EKEventStoreChanged,
+            object: store
+        )
+        let timer = Timer(timeInterval: 60, target: self, selector: #selector(storeChanged), userInfo: nil, repeats: true)
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+        // Re-filter when the user hides or shows a calendar in Settings.
+        cancellable = Prefs.shared.$hiddenCalendarIDs.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.reload() }
+        }
+
+        switch EKEventStore.authorizationStatus(for: .event) {
+        case .fullAccess, .authorized:
+            access = .granted
+            reload()
+        case .notDetermined:
+            if requestIfNeeded { requestAccess() }
+        default:
+            access = .denied
+        }
+    }
+
+    func requestAccess() {
+        store.requestFullAccessToEvents { [weak self] granted, _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.access = granted ? .granted : .denied
+                if granted { self.reload() }
+            }
+        }
+    }
+
+    /// Opens System Settings at the Calendars privacy pane.
+    func openPrivacySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    @objc private func storeChanged() {
+        reload()
+    }
+
+    func reload() {
+        guard access == .granted else { return }
+        let hidden = Set(Prefs.shared.hiddenCalendarIDs)
+        let store = self.store
+        let daysAhead = self.daysAhead
+        queue.async { [weak self] in
+            let allCalendars = store.calendars(for: .event)
+            let sources = allCalendars
+                .map { CalSource(id: $0.calendarIdentifier, title: $0.title, color: $0.color ?? .systemBlue) }
+                .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+
+            let visible = allCalendars.filter { !hidden.contains($0.calendarIdentifier) }
+            var loaded: [CalEvent] = []
+            if !visible.isEmpty {
+                let startOfDay = Calendar.current.startOfDay(for: Date())
+                let end = Calendar.current.date(byAdding: .day, value: daysAhead, to: startOfDay) ?? startOfDay.addingTimeInterval(172_800)
+                let predicate = store.predicateForEvents(withStart: startOfDay, end: end, calendars: visible)
+                loaded = store.events(matching: predicate)
+                    .filter { event in
+                        // Skip meetings you declined.
+                        let me = event.attendees?.first(where: { $0.isCurrentUser })
+                        return me?.participantStatus != .declined && event.status != .canceled
+                    }
+                    .map { event in
+                        CalEvent(
+                            id: (event.eventIdentifier ?? UUID().uuidString) + "@\(event.startDate.timeIntervalSince1970)",
+                            title: event.title?.nonEmpty ?? "(No title)",
+                            start: event.startDate,
+                            end: event.endDate,
+                            isAllDay: event.isAllDay,
+                            color: event.calendar?.color ?? .systemBlue,
+                            location: event.location?.nonEmpty,
+                            joinURL: CalendarModel.joinURL(for: event),
+                            calendarID: event.calendar?.calendarIdentifier ?? ""
+                        )
+                    }
+                    .sorted { $0.start < $1.start }
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if self.calendars != sources { self.calendars = sources }
+                if self.events != loaded { self.events = loaded }
+            }
+        }
+    }
+
+    private static let meetingPattern = try? NSRegularExpression(
+        pattern: #"https?://[^\s<>"']*(zoom\.us/(j|my|w)/|meet\.google\.com/|teams\.microsoft\.com/|teams\.live\.com/meet|webex\.com/|whereby\.com/|around\.co/)[^\s<>"']*"#,
+        options: [.caseInsensitive]
+    )
+
+    private static func joinURL(for event: EKEvent) -> URL? {
+        let haystacks = [event.url?.absoluteString, event.location, event.notes].compactMap { $0 }
+        for text in haystacks {
+            let range = NSRange(text.startIndex..., in: text)
+            if let match = meetingPattern?.firstMatch(in: text, options: [], range: range),
+               let found = Range(match.range, in: text),
+               let url = URL(string: String(text[found])) {
+                return url
+            }
+        }
+        return nil
+    }
+}

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>TopShelf</string>
+    <key>CFBundleDisplayName</key>
+    <string>TopShelf</string>
+    <key>CFBundleIdentifier</key>
+    <string>co.starburg.topshelf</string>
+    <key>CFBundleExecutable</key>
+    <string>TopShelf</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>TopShelf shows your upcoming events in the notch.</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>TopShelf shows your upcoming events in the notch.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>TopShelf sends your replies to coding agents in Terminal or iTerm, and can control Spotify and Music.</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Built for Jaden. Includes MediaRemote Adapter (BSD 3-Clause).</string>
+</dict>
+</plist>

@@ -1,0 +1,278 @@
+import AppKit
+import Combine
+
+enum NotchTab: String, CaseIterable {
+    case home, agents, images, settings
+
+    var symbol: String {
+        switch self {
+        case .home: return "house.fill"
+        case .agents: return "terminal.fill"
+        case .images: return "photo.fill"
+        case .settings: return "gearshape.fill"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .home: return "Home"
+        case .agents: return "Agents"
+        case .images: return "Images"
+        case .settings: return "Settings"
+        }
+    }
+}
+
+/// Sizes shared by the controller (hit-testing) and the SwiftUI views (drawing).
+/// Tweak these to change how big the island is.
+enum NotchMetrics {
+    static let openSize = CGSize(width: 700, height: 336)
+    /// Transparent margin around the open island so its shadow is not clipped.
+    static let panelPadding: CGFloat = 28
+    /// Width of each "ear" shown beside the notch while collapsed.
+    static let earWidth: CGFloat = 38
+    static let closedTopRadius: CGFloat = 6
+    static let openTopRadius: CGFloat = 10
+}
+
+final class NotchState: ObservableObject {
+    @Published var isOpen = false
+    @Published var tab: NotchTab = .home
+    @Published var notchSize = CGSize(width: 200, height: 32)
+    @Published var hasNotch = false
+    @Published var isDropTargeted = false
+
+    /// Reasons the island must stay open even if the pointer leaves
+    /// (e.g. a half-typed reply). Not published: only the controller reads it.
+    private(set) var locks = Set<String>()
+
+    func setLock(_ reason: String, _ active: Bool) {
+        if active { locks.insert(reason) } else { locks.remove(reason) }
+    }
+}
+
+/// Owns the hover behaviour: touch the notch and it opens, leave and it closes.
+final class NotchController: NSObject {
+    let state: NotchState
+    let panel: NotchPanel
+
+    /// Whether the collapsed island currently shows its side "ears".
+    var showsEars: () -> Bool = { false }
+    /// Called right before opening so the app can pick the most useful tab.
+    var willOpen: (_ dragging: Bool) -> Void = { _ in }
+
+    private var monitors: [Any] = []
+    private var openWork: DispatchWorkItem?
+    private var closeWork: DispatchWorkItem?
+    private var timer: Timer?
+    private var screenFrame = CGRect.zero
+    private var peekUntil = Date.distantPast
+
+    init(state: NotchState, panel: NotchPanel) {
+        self.state = state
+        self.panel = panel
+        super.init()
+    }
+
+    func start() {
+        reposition()
+        panel.orderFrontRegardless()
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(screensChanged),
+            name: NSApplication.didChangeScreenParametersNotification,
+            object: nil
+        )
+
+        // Mouse-moved monitors need no special permission (only keyboard ones do).
+        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in
+            self?.pointerMoved()
+        }) {
+            monitors.append(global)
+        }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
+            self?.pointerMoved()
+            return event
+        }) {
+            monitors.append(local)
+        }
+
+        // Safety net: re-evaluate a few times a second in case an event was missed
+        // or a lock was released while the pointer sat still.
+        let timer = Timer(timeInterval: 0.35, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    func stop() {
+        monitors.forEach { NSEvent.removeMonitor($0) }
+        monitors.removeAll()
+        timer?.invalidate()
+    }
+
+    // MARK: - Geometry
+
+    @objc private func screensChanged() {
+        reposition()
+    }
+
+    /// Finds the notch (or fakes one on displays without it) and parks the panel there.
+    func reposition() {
+        let notched = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 })
+        guard let screen = notched ?? NSScreen.main ?? NSScreen.screens.first else { return }
+        screenFrame = screen.frame
+
+        let inset = screen.safeAreaInsets.top
+        if inset > 0 {
+            let left = screen.auxiliaryTopLeftArea?.width ?? 0
+            let right = screen.auxiliaryTopRightArea?.width ?? 0
+            var width = screen.frame.width - left - right
+            if left <= 0 || right <= 0 || width < 100 || width > 420 { width = 200 }
+            state.notchSize = CGSize(width: width, height: inset)
+            state.hasNotch = true
+        } else {
+            let menuBar = screen.frame.maxY - screen.visibleFrame.maxY
+            state.notchSize = CGSize(width: 190, height: min(max(menuBar, 24), 38))
+            state.hasNotch = false
+        }
+
+        let width = NotchMetrics.openSize.width + 2 * NotchMetrics.panelPadding
+        let height = NotchMetrics.openSize.height + NotchMetrics.panelPadding
+        let frame = NSRect(
+            x: screen.frame.midX - width / 2,
+            y: screen.frame.maxY - height,
+            width: width,
+            height: height
+        )
+        panel.setFrame(frame, display: true)
+    }
+
+    /// The strip that opens the island when touched: the notch plus any visible ears.
+    private var triggerRect: CGRect {
+        let ears = showsEars() ? 2 * NotchMetrics.earWidth : 0
+        let width = state.notchSize.width + ears + 2 * NotchMetrics.closedTopRadius
+        // Extends past the top edge so a pointer jammed against the screen top still counts.
+        return CGRect(
+            x: screenFrame.midX - width / 2,
+            y: screenFrame.maxY - state.notchSize.height,
+            width: width,
+            height: state.notchSize.height + 40
+        )
+    }
+
+    private var openRect: CGRect {
+        let slack: CGFloat = 10
+        let size = NotchMetrics.openSize
+        return CGRect(
+            x: screenFrame.midX - size.width / 2 - slack,
+            y: screenFrame.maxY - size.height - slack,
+            width: size.width + 2 * slack,
+            height: size.height + slack + 40
+        )
+    }
+
+    // MARK: - Hover state machine
+
+    @objc private func tick() {
+        pointerMoved()
+    }
+
+    private func pointerMoved() {
+        let pointer = NSEvent.mouseLocation
+        if state.isOpen {
+            if openRect.contains(pointer) {
+                closeWork?.cancel()
+                closeWork = nil
+                // Once the pointer has arrived, a timed "peek" behaves like a normal hover.
+                peekUntil = .distantPast
+            } else {
+                scheduleClose()
+            }
+        } else if triggerRect.contains(pointer) {
+            scheduleOpen()
+        } else {
+            openWork?.cancel()
+            openWork = nil
+        }
+    }
+
+    private func scheduleOpen() {
+        let delay = Prefs.shared.hoverDelay
+        if delay < 0.02 {
+            open()
+            return
+        }
+        guard openWork == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.openWork = nil
+            if self.triggerRect.contains(NSEvent.mouseLocation) { self.open() }
+        }
+        openWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private func scheduleClose() {
+        guard closeWork == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.closeWork = nil
+            if self.shouldStayOpen { return }
+            self.close()
+        }
+        closeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
+    }
+
+    private var shouldStayOpen: Bool {
+        if !state.locks.isEmpty { return true }
+        if Date() < peekUntil { return true }
+        return openRect.contains(NSEvent.mouseLocation)
+    }
+
+    func open() {
+        openWork?.cancel()
+        openWork = nil
+        guard !state.isOpen else { return }
+        let dragging = NSEvent.pressedMouseButtons & 1 == 1
+        willOpen(dragging)
+        state.isOpen = true
+        panel.ignoresMouseEvents = false
+        if Prefs.shared.hapticOnOpen {
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+    }
+
+    func close() {
+        closeWork?.cancel()
+        closeWork = nil
+        guard state.isOpen else { return }
+        state.isOpen = false
+        state.isDropTargeted = false
+        panel.ignoresMouseEvents = true
+        if panel.isKeyWindow {
+            // Hand keyboard focus back to whatever app was in front.
+            panel.makeFirstResponder(nil)
+            let panel = self.panel
+            let state = self.state
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                guard !state.isOpen, panel.isKeyWindow else { return }
+                panel.orderOut(nil)
+                panel.orderFrontRegardless()
+            }
+        }
+    }
+
+    /// Opens the island on its own for a few seconds (e.g. an agent needs approval).
+    func peek(tab: NotchTab, seconds: TimeInterval) {
+        peekUntil = Date().addingTimeInterval(seconds)
+        if state.isOpen {
+            state.tab = tab
+        } else {
+            open()
+            state.tab = tab
+        }
+    }
+}

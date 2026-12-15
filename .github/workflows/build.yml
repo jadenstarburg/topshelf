@@ -1,0 +1,72 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          sw_vers
+          swift --version
+
+      - name: Build app
+        run: ./scripts/build-app.sh
+
+      - name: Verify signature and bundle layout
+        run: |
+          codesign --verify --deep --strict --verbose=2 build/TopShelf.app
+          find build/TopShelf.app -maxdepth 3 | sort
+
+      - name: Now-playing adapter responds
+        run: |
+          APP=build/TopShelf.app/Contents
+          /usr/bin/perl "$PWD/$APP/Resources/mediaremote-adapter.pl" "$PWD/$APP/Frameworks/MediaRemoteAdapter.framework" get || echo "adapter exited $?"
+
+      - name: Smoke test (launch, hook round trip, screenshots)
+        run: |
+          set -x
+          BIN="$PWD/build/TopShelf.app/Contents/MacOS/TopShelf"
+          HOOK="$HOME/.topshelf/bin/topshelf-hook"
+          "$BIN" --smoke-test > smoke.log 2>&1 &
+          APP_PID=$!
+          for i in $(seq 1 40); do [ -S "$HOME/.topshelf/hook.sock" ] && break; sleep 0.25; done
+          test -S "$HOME/.topshelf/hook.sock"
+          test -x "$HOOK"
+          echo '{"session_id":"ci-1","hook_event_name":"SessionStart","cwd":"/tmp/demo-project","source":"startup"}' | "$HOOK" claude
+          echo '{"session_id":"ci-1","hook_event_name":"UserPromptSubmit","cwd":"/tmp/demo-project","prompt":"Run the tests and fix what fails"}' | "$HOOK" claude
+          echo '{"session_id":"ci-2","hook_event_name":"Stop","cwd":"/tmp/website","stop_hook_active":false,"last_assistant_message":"All 42 tests pass. I also tidied the README."}' | "$HOOK" codex
+          # The smoke test auto-approves after one second; the helper must print the decision.
+          DECISION=$(echo '{"session_id":"ci-1","hook_event_name":"PermissionRequest","cwd":"/tmp/demo-project","tool_name":"Bash","tool_input":{"command":"npm test"}}' | "$HOOK" claude)
+          echo "decision: $DECISION"
+          echo "$DECISION" | grep -q '"behavior":"allow"'
+          echo '{"session_id":"ci-3","hook_event_name":"PermissionRequest","cwd":"/tmp/api-server","tool_name":"Bash","tool_input":{"command":"rm -rf node_modules && npm install"}}' | "$HOOK" claude > /dev/null &
+          wait $APP_PID || true
+          cat smoke.log
+          grep -q SMOKE_OK smoke.log
+          grep -q 'claude:ci-1' smoke.log
+
+      - name: Package
+        if: always()
+        run: |
+          if [ -d build/TopShelf.app ]; then ditto -c -k --keepParent build/TopShelf.app TopShelf.zip; fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: TopShelf
+          path: |
+            TopShelf.zip
+            smoke/
+            smoke.log
+          if-no-files-found: warn

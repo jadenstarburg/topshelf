@@ -1,0 +1,93 @@
+#!/bin/bash
+# Builds build/TopShelf.app from source.
+#
+#   ./scripts/build-app.sh            build
+#   ./scripts/build-app.sh --install  build, copy to /Applications, relaunch
+#
+# Needs only the Xcode Command Line Tools (xcode-select --install).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+APP="$ROOT/build/TopShelf.app"
+VENDOR="$ROOT/build/vendor"
+
+# System-wide now-playing support. Pinned to a known-good commit; bump the hash
+# to pick up fixes after a macOS update (https://github.com/ungive/mediaremote-adapter).
+ADAPTER_REPO="https://github.com/ungive/mediaremote-adapter.git"
+ADAPTER_COMMIT="9e9dcbe4f05e322a35e818c256b3e960c3a74f28"
+
+# Use a real certificate name here to keep privacy permissions across rebuilds,
+# e.g. SIGN_IDENTITY="Apple Development: you@example.com (TEAMID)". "-" = ad-hoc.
+SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+
+echo "==> Compiling TopShelf"
+swift build -c release
+BIN="$(swift build -c release --show-bin-path)"
+
+echo "==> Building the now-playing adapter"
+ADAPTER_SRC="$VENDOR/mediaremote-adapter"
+if [ ! -f "$ADAPTER_SRC/.topshelf-$ADAPTER_COMMIT" ]; then
+    rm -rf "$ADAPTER_SRC"
+    mkdir -p "$ADAPTER_SRC"
+    git -C "$ADAPTER_SRC" init -q
+    git -C "$ADAPTER_SRC" remote add origin "$ADAPTER_REPO"
+    git -C "$ADAPTER_SRC" fetch -q --depth 1 origin "$ADAPTER_COMMIT"
+    git -C "$ADAPTER_SRC" checkout -q FETCH_HEAD
+    touch "$ADAPTER_SRC/.topshelf-$ADAPTER_COMMIT"
+fi
+
+FRAMEWORK="$VENDOR/MediaRemoteAdapter.framework"
+rm -rf "$FRAMEWORK"
+mkdir -p "$FRAMEWORK/Versions/A/Resources"
+# Same sources and flags as the adapter's own CMakeLists.txt, without needing CMake.
+clang -dynamiclib -fobjc-arc -fvisibility=default \
+    -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 \
+    -I "$ADAPTER_SRC/include" -I "$ADAPTER_SRC/src" \
+    "$ADAPTER_SRC"/src/adapter/*.m "$ADAPTER_SRC"/src/private/*.m "$ADAPTER_SRC"/src/utility/*.m \
+    -framework Foundation -framework AppKit -framework UniformTypeIdentifiers \
+    -install_name @rpath/MediaRemoteAdapter.framework/Versions/A/MediaRemoteAdapter \
+    -o "$FRAMEWORK/Versions/A/MediaRemoteAdapter"
+cat > "$FRAMEWORK/Versions/A/Resources/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleExecutable</key><string>MediaRemoteAdapter</string>
+    <key>CFBundleIdentifier</key><string>com.vandenbe.MediaRemoteAdapter</string>
+    <key>CFBundleName</key><string>MediaRemoteAdapter</string>
+    <key>CFBundlePackageType</key><string>FMWK</string>
+    <key>CFBundleShortVersionString</key><string>0.1</string>
+    <key>CFBundleVersion</key><string>0.1.0</string>
+</dict>
+</plist>
+PLIST
+ln -s A "$FRAMEWORK/Versions/Current"
+ln -s Versions/Current/MediaRemoteAdapter "$FRAMEWORK/MediaRemoteAdapter"
+ln -s Versions/Current/Resources "$FRAMEWORK/Resources"
+
+echo "==> Assembling $APP"
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
+cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
+cp "$BIN/TopShelf" "$APP/Contents/MacOS/TopShelf"
+cp "$BIN/topshelf-hook" "$APP/Contents/Helpers/topshelf-hook"
+cp -R "$FRAMEWORK" "$APP/Contents/Frameworks/"
+cp "$ADAPTER_SRC/bin/mediaremote-adapter.pl" "$APP/Contents/Resources/mediaremote-adapter.pl"
+cp "$ADAPTER_SRC/LICENSE" "$APP/Contents/Resources/MediaRemoteAdapter-LICENSE.txt"
+
+echo "==> Signing ($SIGN_IDENTITY)"
+codesign --force --sign "$SIGN_IDENTITY" "$APP/Contents/Frameworks/MediaRemoteAdapter.framework"
+codesign --force --sign "$SIGN_IDENTITY" "$APP/Contents/Helpers/topshelf-hook"
+codesign --force --sign "$SIGN_IDENTITY" "$APP"
+
+echo "==> Built $APP"
+
+if [ "${1:-}" = "--install" ]; then
+    pkill -x TopShelf 2>/dev/null || true
+    rm -rf /Applications/TopShelf.app
+    cp -R "$APP" /Applications/TopShelf.app
+    open /Applications/TopShelf.app
+    echo "==> Installed to /Applications and launched"
+fi
