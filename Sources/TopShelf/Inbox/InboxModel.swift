@@ -277,6 +277,27 @@ final class InboxModel: NSObject, ObservableObject {
         refreshUnread()
     }
 
+    /// What Claude Duet has said lately, newest first.
+    var duetNotifications: [SystemNotification] {
+        notifications.filter { DuetApp.isDuet($0.appID) && !dismissedIDs.contains("notification:\($0.id)") }
+    }
+
+    /// Duet replies you haven't looked at in TopShelf yet.
+    var unseenDuetCount: Int {
+        duetNotifications.filter { !seenNotificationIDs.contains($0.id) }.count
+    }
+
+    /// Opens Duet and counts its notifications as seen.
+    func openDuet() {
+        let unseen = duetNotifications.filter { !seenNotificationIDs.contains($0.id) }
+        if !unseen.isEmpty {
+            seenNotificationIDs.formUnion(unseen.map { $0.id })
+            refreshUnread()
+            objectWillChange.send()
+        }
+        DuetApp.open()
+    }
+
     // MARK: - Actions
 
     /// Call when a row is shown in the detail pane.

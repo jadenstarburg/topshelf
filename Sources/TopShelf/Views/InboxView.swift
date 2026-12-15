@@ -265,7 +265,11 @@ struct NotificationDetail: View {
             }
             HStack(spacing: 6) {
                 PillButton(title: "Open \(appName)", symbol: "arrow.up.forward.app", tint: Theme.accent) {
-                    AppDirectory.open(notification.appID)
+                    if DuetApp.isDuet(notification.appID) {
+                        inbox.openDuet()
+                    } else {
+                        AppDirectory.open(notification.appID)
+                    }
                 }
                 PillButton(title: "Hide") { inbox.dismiss(item) }
                 Spacer(minLength: 0)
@@ -400,6 +404,58 @@ struct InboxWidget: View {
                             InboxRow(item: item, showsTime: false).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Home widget: what Claude Duet said last, and a button to go answer it.
+struct DuetWidget: View {
+    @ObservedObject var inbox: InboxModel
+    let size: WidgetSize
+
+    var body: some View {
+        let replies = inbox.duetNotifications
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                if let icon = DuetApp.icon {
+                    Image(nsImage: icon).resizable().frame(width: 18, height: 18)
+                } else {
+                    Image(systemName: "bubble.left.and.bubble.right.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.secondary)
+                }
+                Text("Claude Duet")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.secondary)
+                Spacer(minLength: 2)
+                PillButton(title: "Open", symbol: "arrow.up.forward.app", tint: Theme.accent, action: inbox.openDuet)
+            }
+            if replies.isEmpty {
+                Text(inbox.notificationsReadable || inbox.usesSampleData
+                    ? "Duet's replies show up here when they arrive."
+                    : "Turn on the Inbox to see Duet's replies here.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            } else {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(replies.prefix(size == .small ? 1 : 4)) { reply in
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(reply.text.isEmpty ? reply.headline : reply.text)
+                                    .font(.system(size: 12))
+                                    .lineLimit(size == .small ? 2 : 5)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Text(InboxRow.shortTime(reply.date))
+                                    .font(.system(size: 9, weight: .medium))
+                                    .foregroundStyle(Theme.tertiary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }
             }

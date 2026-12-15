@@ -56,6 +56,17 @@ final class SmokeTest {
                 layout.select(0)
             }),
             ("home-tools", { layout.select(1) }),
+            ("home-more", {
+                // A sample-only page for the widgets that aren't on the default pages.
+                layout.persists = false
+                layout.pages.append(HomePage(name: "More", slots: [
+                    WidgetSlot(kind: .duet, size: .medium),
+                    WidgetSlot(kind: .inbox, size: .large),
+                    WidgetSlot(kind: .reminders, size: .small),
+                    WidgetSlot(kind: .weather, size: .small),
+                ]))
+                layout.select(layout.pages.count - 1)
+            }),
             ("home-edit", {
                 layout.select(0)
                 layout.editing = true
@@ -154,6 +165,7 @@ final class SmokeTest {
             ],
             notifications: [
                 SystemNotification(id: "n1", appID: "com.apple.mail", title: "Build finished", subtitle: "TopShelf", body: "All checks passed on main.", date: Date().addingTimeInterval(-300)),
+                SystemNotification(id: "n3", appID: "sample.duet", title: "Claude Duet", subtitle: nil, body: "Your Thursday flight is booked. Want me to add it to your calendar?", date: Date().addingTimeInterval(-120)),
                 SystemNotification(id: "n2", appID: "com.apple.reminders", title: "Reminders", subtitle: nil, body: "Stretch after the run", date: earlier.addingTimeInterval(-1200)),
             ]
         )

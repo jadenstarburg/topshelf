@@ -372,6 +372,35 @@ struct ArtworkView: View {
     }
 }
 
+/// One click to Claude Duet. Not a tab: Duet offers no way to chat from another
+/// app, so this brings the Duet app forward (or opens it on the web).
+struct DuetButton: View {
+    @ObservedObject var inbox: InboxModel
+
+    var body: some View {
+        Button(action: inbox.openDuet) {
+            Group {
+                if let icon = DuetApp.icon {
+                    Image(nsImage: icon).resizable().frame(width: 18, height: 18)
+                } else {
+                    Image(systemName: "bubble.left.and.bubble.right.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.tertiary)
+                }
+            }
+            .frame(width: 30, height: 24)
+            .overlay(alignment: .topTrailing) {
+                if inbox.unseenDuetCount > 0 {
+                    Circle().fill(Theme.accent).frame(width: 6, height: 6).offset(x: -3, y: 3)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(DuetApp.isInstalled ? "Open Claude Duet" : "Open Claude Duet on the web")
+    }
+}
+
 /// The open island: a tab strip tucked beside the notch, and the selected tab below.
 struct ExpandedView: View {
     @ObservedObject var state: NotchState
@@ -413,6 +442,8 @@ struct ExpandedView: View {
                 .buttonStyle(.plain)
                 .help(tab.label)
             }
+            DuetButton(inbox: inbox)
+                .padding(.leading, 4)
             // Leave the middle free: on a notched Mac that's where the camera housing is.
             Spacer(minLength: state.notchSize.width + 12)
             if state.tab == .home, !state.dragChooser {

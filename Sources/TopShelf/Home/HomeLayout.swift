@@ -6,7 +6,7 @@ import Foundation
 ///   2. draw it in `WidgetHost.content` (Views/HomeView.swift).
 /// It then appears in the "Add widget" menu automatically.
 enum WidgetKind: String, Codable, CaseIterable, Identifiable {
-    case music, calendar, agents, inbox, reminders, timer, weather, shelf
+    case music, calendar, agents, inbox, duet, reminders, timer, weather, shelf
 
     var id: String { rawValue }
 
@@ -17,6 +17,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .agents: return "Agents"
         case .inbox: return "Inbox"
         case .reminders: return "Reminders"
+        case .duet: return "Claude Duet"
         case .timer: return "Timer"
         case .weather: return "Weather"
         case .shelf: return "Shelf"
@@ -30,6 +31,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .agents: return "terminal.fill"
         case .inbox: return "bell.fill"
         case .reminders: return "checklist"
+        case .duet: return "bubble.left.and.bubble.right.fill"
         case .timer: return "timer"
         case .weather: return "cloud.sun.fill"
         case .shelf: return "tray.full.fill"
@@ -44,6 +46,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .agents: return [.medium, .large, .small]
         case .inbox: return [.medium, .large, .small]
         case .reminders: return [.medium, .large, .small]
+        case .duet: return [.medium, .large, .small]
         case .timer: return [.medium, .small]
         case .weather: return [.medium, .small, .large]
         case .shelf: return [.medium, .large, .small]
@@ -94,6 +97,9 @@ final class HomeLayout: ObservableObject {
     }
     @Published var pageIndex = 0
     @Published var editing = false
+
+    /// Smoke tests turn this off so their sample pages never replace your layout.
+    var persists = true
 
     /// How much fits on one page (sum of column units).
     static let maxUnits: CGFloat = 9
@@ -148,6 +154,7 @@ final class HomeLayout: ObservableObject {
     }
 
     private func save() {
+        guard persists else { return }
         if let data = try? JSONEncoder().encode(pages) {
             UserDefaults.standard.set(data, forKey: HomeLayout.key)
         }
