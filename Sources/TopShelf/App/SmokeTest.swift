@@ -26,6 +26,9 @@ final class SmokeTest {
         // Screenshots are taken in a fixed order, so don't let an approval pop the island open.
         model.agents.onAttention = nil
         loadSampleData()
+        // A quarter of a 13-inch MacBook Air screen (956 pt tall), whatever CI's display is.
+        controller.openHeightOverride = 239
+        controller.reposition()
 
         // CI sends real hook events through the helper during the first few seconds.
         var delay = 10.0

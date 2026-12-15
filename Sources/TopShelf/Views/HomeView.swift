@@ -33,10 +33,11 @@ struct HomeView: View {
         .animation(.easeOut(duration: 0.18), value: layout.pages)
     }
 
-    /// The strip is a fallback glance at agents on pages without the Agents widget.
+    /// On pages without the Agents widget, a strip appears only when a session
+    /// needs you or has just finished, so it doesn't cost height the rest of the time.
     private var showsAgentStrip: Bool {
-        guard !agents.sessions.isEmpty, let page = layout.currentPage else { return false }
-        return !page.slots.contains(where: { $0.kind == .agents })
+        guard let page = layout.currentPage, !page.slots.contains(where: { $0.kind == .agents }) else { return false }
+        return agents.sessions.contains { $0.status.needsAttention || $0.unseen }
     }
 
     private func row(for page: HomePage, width: CGFloat) -> some View {
@@ -75,6 +76,19 @@ struct HomeView: View {
     }
 }
 
+/// Height available inside a widget's padding. Widgets read it to decide how
+/// much they can show, so they adapt when the island's max height changes.
+private struct WidgetHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 160
+}
+
+extension EnvironmentValues {
+    var widgetHeight: CGFloat {
+        get { self[WidgetHeightKey.self] }
+        set { self[WidgetHeightKey.self] = newValue }
+    }
+}
+
 /// Frames one widget and, in edit mode, lays the move / resize / remove controls over it.
 struct WidgetHost: View {
     let slot: WidgetSlot
@@ -84,9 +98,12 @@ struct WidgetHost: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        content
-            .padding(10)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        GeometryReader { proxy in
+            content
+                .environment(\.widgetHeight, max(0, proxy.size.height - 20))
+                .padding(10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
             .background(Theme.widget, in: shape)
             .overlay {
                 if layout.editing { editOverlay.background(Color.black.opacity(0.6), in: shape) }
@@ -220,6 +237,7 @@ struct HomePager: View {
 struct NowPlayingView: View {
     @ObservedObject var model: NowPlayingModel
     var size: WidgetSize = .large
+    @Environment(\.widgetHeight) private var height
 
     var body: some View {
         if let track = model.track {
@@ -257,7 +275,7 @@ struct NowPlayingView: View {
         VStack(alignment: alignment, spacing: 2) {
             Text(track.title)
                 .font(.system(size: 14, weight: .semibold))
-                .lineLimit(2)
+                .lineLimit(height < 150 ? 1 : 2)
                 .multilineTextAlignment(alignment == .center ? .center : .leading)
             if !track.artist.isEmpty {
                 Text(track.artist)
@@ -284,31 +302,57 @@ struct NowPlayingView: View {
 
     /// Artwork beside the text: used when the widget is large.
     private func wide(_ track: Track) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        // Leave room for the progress bar under the artwork.
+        let side = min(100, max(56, height - 42))
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 12) {
-                artworkButton(100)
+                artworkButton(side)
                 VStack(alignment: .leading, spacing: 4) {
                     titles(track, alignment: .leading)
-                    Spacer(minLength: 2)
+                    Spacer(minLength: 0)
                     controls(track)
                 }
-                .frame(height: 100, alignment: .topLeading)
+                .frame(height: side, alignment: .topLeading)
             }
             PlaybackBar(model: model, track: track)
             Spacer(minLength: 0)
         }
     }
 
-    /// Everything stacked and centred: used when the widget is medium.
+    /// Used when the widget is medium: stacked and centred if there's height
+    /// for it, otherwise a small cover beside the title.
+    @ViewBuilder
     private func narrow(_ track: Track) -> some View {
-        VStack(spacing: 7) {
-            artworkButton(84)
-            titles(track, alignment: .center)
-            controls(track)
-            PlaybackBar(model: model, track: track)
-            Spacer(minLength: 0)
+        if height >= 215 {
+            VStack(spacing: 7) {
+                artworkButton(84)
+                titles(track, alignment: .center)
+                controls(track)
+                PlaybackBar(model: model, track: track)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity)
+        } else {
+            VStack(spacing: 5) {
+                HStack(spacing: 8) {
+                    artworkButton(46)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(track.title)
+                            .font(.system(size: 12, weight: .semibold))
+                            .lineLimit(1)
+                        Text(track.artist)
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                controls(track)
+                PlaybackBar(model: model, track: track)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity)
     }
 }
 
@@ -378,6 +422,7 @@ struct PlaybackBar: View {
 struct CalendarView: View {
     @ObservedObject var model: CalendarModel
     var size: WidgetSize = .large
+    @Environment(\.widgetHeight) private var height
 
     var body: some View {
         switch model.access {
@@ -421,7 +466,9 @@ struct CalendarView: View {
         let today = upcoming.filter { calendar.isDate($0.start, inSameDayAs: now) || $0.start <= now }
         let later = upcoming.filter { !calendar.isDate($0.start, inSameDayAs: now) && $0.start > now }
         let allDay = model.events.filter { $0.isAllDay && $0.start <= now && $0.end > now }
-        let rows = Array((today.isEmpty ? later : today).prefix(4))
+        // Header 20, first (prominent) row 46, each further row 42.
+        let fits = max(1, 1 + Int((height - 66) / 42))
+        let rows = Array((today.isEmpty ? later : today).prefix(fits))
 
         VStack(alignment: .leading, spacing: 6) {
             HStack {

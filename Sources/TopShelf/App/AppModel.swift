@@ -81,6 +81,12 @@ final class AppModel {
         controller.showsEars = { [weak self] in self?.showsEars ?? false }
         controller.willOpen = { [weak self] dragging in self?.chooseTab(dragging: dragging) }
         controller.onSwipe = { [weak self] direction in self?.layout.go(by: direction) }
+        Prefs.shared.$maxHeightFraction
+            .dropFirst()
+            .sink { [weak controller] _ in
+                DispatchQueue.main.async { controller?.reposition() }
+            }
+            .store(in: &cancellables)
     }
 
     /// Jumps to the Home page that holds the shelf (used after dropping a file on it).

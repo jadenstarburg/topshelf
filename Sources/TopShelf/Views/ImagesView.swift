@@ -16,7 +16,7 @@ struct ImagesView: View {
     // MARK: - Options
 
     private var options: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 5) {
             Toggle(isOn: $model.options.removeBackground) {
                 Label("Remove background", systemImage: "person.and.background.dotted")
                     .font(.system(size: 12, weight: .medium))

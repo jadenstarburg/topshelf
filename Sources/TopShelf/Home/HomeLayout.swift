@@ -98,6 +98,7 @@ final class HomeLayout: ObservableObject {
             HomePage(name: "Now", slots: [
                 WidgetSlot(kind: .music, size: .large),
                 WidgetSlot(kind: .calendar, size: .large),
+                WidgetSlot(kind: .agents, size: .medium),
             ]),
             HomePage(name: "Tools", slots: [
                 WidgetSlot(kind: .timer, size: .medium),

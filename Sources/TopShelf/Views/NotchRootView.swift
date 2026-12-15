@@ -113,7 +113,7 @@ struct NotchRootView: View {
 
     var body: some View {
         let open = state.isOpen
-        let size = open ? NotchMetrics.openSize : closedSize
+        let size = open ? state.openSize : closedSize
         let shape = NotchShape(
             topRadius: open ? NotchMetrics.openTopRadius : NotchMetrics.closedTopRadius,
             bottomRadius: open ? 24 : 10

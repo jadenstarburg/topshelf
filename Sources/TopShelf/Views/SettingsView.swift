@@ -65,6 +65,19 @@ struct SettingsView: View {
                                 LoginItem.set(enabled)
                                 launchAtLogin = LoginItem.isEnabled
                             }
+                        HStack(spacing: 6) {
+                            label("Max height")
+                            Picker("", selection: $prefs.maxHeightFraction) {
+                                Text("20% of screen").tag(0.2)
+                                Text("25% of screen").tag(0.25)
+                                Text("30% of screen").tag(0.3)
+                                Text("35% of screen").tag(0.35)
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .controlSize(.small)
+                            .frame(width: 130)
+                        }
                         toggle("Haptic tap when it opens", $prefs.hapticOnOpen)
                         HStack(spacing: 6) {
                             label("Hover delay")

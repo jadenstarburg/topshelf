@@ -75,6 +75,7 @@ struct TimerRing: View {
 struct TimerWidget: View {
     @ObservedObject var timer: TimerModel
     let size: WidgetSize
+    @Environment(\.widgetHeight) private var height
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { context in
@@ -94,18 +95,22 @@ struct TimerWidget: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                VStack(spacing: 9) {
+                // The ring takes whatever height the presets and buttons leave over.
+                let ring = max(48, min(112, height - 66))
+                VStack(spacing: 7) {
                     ZStack {
-                        TimerRing(progress: progress, lineWidth: 7, tint: done ? Theme.success : Theme.accent)
+                        TimerRing(progress: progress, lineWidth: ring < 80 ? 5 : 7, tint: done ? Theme.success : Theme.accent)
                         VStack(spacing: 0) {
                             Text(done ? "Done" : TimerModel.clock(remaining))
-                                .font(.system(size: 24, weight: .semibold).monospacedDigit())
-                            Text(caption)
-                                .font(.system(size: 10))
-                                .foregroundStyle(Theme.tertiary)
+                                .font(.system(size: ring < 80 ? 15 : 22, weight: .semibold).monospacedDigit())
+                            if ring >= 90 {
+                                Text(caption)
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(Theme.tertiary)
+                            }
                         }
                     }
-                    .frame(width: 112, height: 112)
+                    .frame(width: ring, height: ring)
                     if timer.phase == .idle {
                         HStack(spacing: 4) {
                             ForEach(TimerModel.presets, id: \.self) { minutes in
@@ -160,6 +165,7 @@ struct WeatherWidget: View {
     @ObservedObject var weather: WeatherModel
     @ObservedObject var prefs: Prefs
     let size: WidgetSize
+    @Environment(\.widgetHeight) private var height
 
     private func degrees(_ value: Double) -> String {
         "\(Int(value.rounded()))°"
@@ -193,12 +199,16 @@ struct WeatherWidget: View {
                     if let chance = now.precipitation {
                         Label("\(chance)%", systemImage: "drop.fill")
                     }
+                    if size == .large {
+                        Label("Feels \(degrees(now.feelsLike))", systemImage: "figure.run")
+                        Label("\(Int(now.wind.rounded())) \(prefs.weatherCelsius ? "km/h" : "mph")", systemImage: "wind")
+                    }
                 }
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(Theme.secondary)
                 .lineLimit(1)
 
-                if size != .small {
+                if size == .medium {
                     HStack(spacing: 8) {
                         Label("Feels \(degrees(now.feelsLike))", systemImage: "figure.run")
                         Label("\(Int(now.wind.rounded())) \(prefs.weatherCelsius ? "km/h" : "mph")", systemImage: "wind")
@@ -206,9 +216,14 @@ struct WeatherWidget: View {
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
-
+                }
+                // The forecast shows only as far as the height allows.
+                if size == .large, height >= 150 {
                     Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
-                    hourly(now)
+                    hourly(now, rows: 0)
+                } else if size == .medium, height >= 128 {
+                    Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+                    hourly(now, rows: max(1, Int((height - 106) / 18)))
                 }
                 Spacer(minLength: 0)
             }
@@ -232,7 +247,7 @@ struct WeatherWidget: View {
 
     /// The next few hours: a column when narrow, a row when the widget is large.
     @ViewBuilder
-    private func hourly(_ now: WeatherSnapshot) -> some View {
+    private func hourly(_ now: WeatherSnapshot, rows: Int) -> some View {
         if size == .large {
             HStack(spacing: 0) {
                 ForEach(now.hours.prefix(6)) { hour in
@@ -253,7 +268,7 @@ struct WeatherWidget: View {
             .font(.system(size: 10, weight: .medium))
         } else {
             VStack(spacing: 4) {
-                ForEach(now.hours.prefix(5)) { hour in
+                ForEach(now.hours.prefix(rows)) { hour in
                     HStack(spacing: 6) {
                         Text(hour.date.formatted(.dateTime.hour()))
                             .foregroundStyle(Theme.tertiary)

@@ -29,6 +29,8 @@ final class Prefs: ObservableObject {
     @Published var discoverClaudeSessions: Bool { didSet { defaults.set(discoverClaudeSessions, forKey: "discoverClaudeSessions") } }
     @Published var saveNextToOriginal: Bool { didSet { defaults.set(saveNextToOriginal, forKey: "saveNextToOriginal") } }
     @Published var hiddenCalendarIDs: [String] { didSet { defaults.set(hiddenCalendarIDs, forKey: "hiddenCalendarIDs") } }
+    /// How far down the screen the open island may reach (0.25 = a quarter).
+    @Published var maxHeightFraction: Double { didSet { defaults.set(maxHeightFraction, forKey: "maxHeightFraction") } }
     /// Weather location (set from Settings by typing a city) and units.
     @Published var weatherCity: String { didSet { defaults.set(weatherCity, forKey: "weatherCity") } }
     @Published var weatherLatitude: Double { didSet { defaults.set(weatherLatitude, forKey: "weatherLatitude") } }
@@ -45,6 +47,7 @@ final class Prefs: ObservableObject {
             "autoOpenOnAttention": true,
             "discoverClaudeSessions": true,
             "saveNextToOriginal": true,
+            "maxHeightFraction": 0.25,
             "weatherCity": "Bella Vista, Arkansas",
             "weatherLatitude": 36.47,
             "weatherLongitude": -94.27,
@@ -58,6 +61,7 @@ final class Prefs: ObservableObject {
         discoverClaudeSessions = store.bool(forKey: "discoverClaudeSessions")
         saveNextToOriginal = store.bool(forKey: "saveNextToOriginal")
         hiddenCalendarIDs = store.stringArray(forKey: "hiddenCalendarIDs") ?? []
+        maxHeightFraction = store.double(forKey: "maxHeightFraction")
         weatherCity = store.string(forKey: "weatherCity") ?? "Bella Vista, Arkansas"
         weatherLatitude = store.double(forKey: "weatherLatitude")
         weatherLongitude = store.double(forKey: "weatherLongitude")

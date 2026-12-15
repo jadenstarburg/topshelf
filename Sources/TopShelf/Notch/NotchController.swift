@@ -26,7 +26,10 @@ enum NotchTab: String, CaseIterable {
 /// Sizes shared by the controller (hit-testing) and the SwiftUI views (drawing).
 /// Tweak these to change how big the island is.
 enum NotchMetrics {
-    static let openSize = CGSize(width: 700, height: 336)
+    /// The open island never exceeds this, however large the screen.
+    static let maxOpenSize = CGSize(width: 820, height: 336)
+    /// ...and never gets shorter than this, or nothing would fit.
+    static let minOpenHeight: CGFloat = 190
     /// Transparent margin around the open island so its shadow is not clipped.
     static let panelPadding: CGFloat = 28
     /// Width of each "ear" shown beside the notch while collapsed.
@@ -39,6 +42,8 @@ final class NotchState: ObservableObject {
     @Published var isOpen = false
     @Published var tab: NotchTab = .home
     @Published var notchSize = CGSize(width: 200, height: 32)
+    /// Size of the open island for the current screen (see NotchController.reposition).
+    @Published var openSize = CGSize(width: 820, height: 240)
     @Published var hasNotch = false
     @Published var isDropTargeted = false
     /// A file is being dragged over the island: show the "shelf or convert" drop targets.
@@ -71,6 +76,8 @@ final class NotchController: NSObject {
     private var timer: Timer?
     private var screenFrame = CGRect.zero
     private var peekUntil = Date.distantPast
+    /// Smoke tests pin the open height so screenshots match a real laptop screen.
+    var openHeightOverride: CGFloat?
     private var swipeDistance: CGFloat = 0
     private var swipeConsumed = false
     private var lastSwipe = Date.distantPast
@@ -153,8 +160,17 @@ final class NotchController: NSObject {
             state.hasNotch = false
         }
 
-        let width = NotchMetrics.openSize.width + 2 * NotchMetrics.panelPadding
-        let height = NotchMetrics.openSize.height + NotchMetrics.panelPadding
+        // The island may reach at most a set fraction of the way down the screen.
+        let fraction = CGFloat(Prefs.shared.maxHeightFraction)
+        let allowed = (screen.frame.height * fraction).rounded(.down)
+        let openHeight = openHeightOverride
+            ?? min(NotchMetrics.maxOpenSize.height, max(NotchMetrics.minOpenHeight, allowed))
+        let openWidth = min(NotchMetrics.maxOpenSize.width, screen.frame.width - 160)
+        let openSize = CGSize(width: openWidth, height: openHeight)
+        if state.openSize != openSize { state.openSize = openSize }
+
+        let width = openSize.width + 2 * NotchMetrics.panelPadding
+        let height = openSize.height + NotchMetrics.panelPadding
         let frame = NSRect(
             x: screen.frame.midX - width / 2,
             y: screen.frame.maxY - height,
@@ -179,7 +195,7 @@ final class NotchController: NSObject {
 
     private var openRect: CGRect {
         let slack: CGFloat = 10
-        let size = NotchMetrics.openSize
+        let size = state.openSize
         return CGRect(
             x: screenFrame.midX - size.width / 2 - slack,
             y: screenFrame.maxY - size.height - slack,
