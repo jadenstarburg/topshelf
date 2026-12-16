@@ -40,7 +40,7 @@ final class CalendarModel: NSObject, ObservableObject {
     /// How long before an event the collapsed notch starts counting down to it.
     static let countdownLead: TimeInterval = 15 * 60
 
-    /// The next timed event starting within `countdownLead`, for the countdown
+    /// The next video meeting starting within `countdownLead`, for the countdown
     /// in the collapsed notch. Kept current by `refreshNextMeeting`.
     @Published private(set) var nextMeeting: CalEvent?
 
@@ -49,11 +49,12 @@ final class CalendarModel: NSObject, ObservableObject {
         if next != nextMeeting { nextMeeting = next }
     }
 
-    /// Any timed event counts, with or without a video link; all-day events,
-    /// declined meetings and cancelled ones never do (they're filtered on load).
+    /// Only meetings with a video link count (the owner asked: a run or a
+    /// dentist visit doesn't need a countdown). Declined and cancelled meetings
+    /// never do (they're filtered on load).
     static func nextMeeting(in events: [CalEvent], at now: Date) -> CalEvent? {
         events
-            .filter { !$0.isAllDay && $0.start > now && $0.start <= now.addingTimeInterval(countdownLead) }
+            .filter { !$0.isAllDay && $0.joinURL != nil && $0.start > now && $0.start <= now.addingTimeInterval(countdownLead) }
             .min { $0.start < $1.start }
     }
 

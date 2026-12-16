@@ -399,7 +399,7 @@ struct CollapsedView: View {
     @ObservedObject var agents: AgentStore
     @ObservedObject var timer: TimerModel
     @ObservedObject var inbox: InboxModel
-    /// An event starting within 15 minutes: it takes both ears, since being
+    /// A video meeting starting within 15 minutes: it takes both ears, since being
     /// late for it matters more than the song.
     var meeting: CalEvent?
 
@@ -415,7 +415,7 @@ struct CollapsedView: View {
 
     @ViewBuilder private var leftEar: some View {
         if let meeting {
-            Image(systemName: meeting.joinURL != nil ? "video.fill" : "calendar")
+            Image(systemName: "video.fill")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Theme.attention)
                 .help(meeting.title)
