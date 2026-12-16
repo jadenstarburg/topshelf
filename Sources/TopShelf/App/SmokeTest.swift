@@ -70,6 +70,14 @@ final class SmokeTest {
         delay += 1.2
         after(delay) { self.snapshot("peek-power") }
         delay += 2
+        // A meeting reminder: the wider peek with a Join button.
+        after(delay) {
+            let event = CalEvent(id: "m", title: "Weekly sync", start: Date().addingTimeInterval(4 * 60 + 30), end: Date().addingTimeInterval(34 * 60), isAllDay: false, color: .systemBlue, location: nil, joinURL: URL(string: "https://meet.google.com/abc-defg-hij"), calendarID: "a")
+            self.controller.showToast(AppModel.meetingPeek(event, now: Date()), seconds: 2.5)
+        }
+        delay += 1.2
+        after(delay) { self.snapshot("peek-meeting") }
+        delay += 2
 
         let layout = model.layout
         let notch = model.notch

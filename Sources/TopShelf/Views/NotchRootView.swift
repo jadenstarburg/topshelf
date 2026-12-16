@@ -155,7 +155,7 @@ struct NotchRootView: View {
     var body: some View {
         let open = state.isOpen
         let toast = open ? nil : state.toast
-        let size = open ? state.openSize : (toast.map { NotchMetrics.toastSize(notch: state.notchSize, style: $0.style) } ?? closedSize)
+        let size = open ? state.openSize : (toast.map { NotchMetrics.toastSize(notch: state.notchSize, style: $0.style, wide: $0.button != nil) } ?? closedSize)
         let shape = NotchShape(
             topRadius: open ? NotchMetrics.openTopRadius : NotchMetrics.closedTopRadius,
             bottomRadius: open ? 24 : (toast == nil ? 10 : (toast?.style == .peek ? 14 : 18)),
@@ -180,7 +180,15 @@ struct NotchRootView: View {
                 } else if let toast {
                     Group {
                         if toast.style == .peek {
-                            PeekStripView(toast: toast, notchHeight: state.notchSize.height)
+                            PeekStripView(
+                                toast: toast,
+                                notchHeight: state.notchSize.height,
+                                openIsland: { model.controller?.open() },
+                                press: { url in
+                                    NSWorkspace.shared.open(url)
+                                    model.controller?.dismissToast()
+                                }
+                            )
                         } else {
                             ToastView(toast: toast, notchHeight: state.notchSize.height)
                         }

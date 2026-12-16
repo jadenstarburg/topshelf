@@ -35,6 +35,35 @@ final class CalendarModel: NSObject, ObservableObject {
     private var timer: Timer?
     private var cancellable: AnyCancellable?
 
+    /// How long before a meeting with a video link its reminder peeks out.
+    static let meetingLead: TimeInterval = 5 * 60
+
+    /// The meeting (one with a join link) that should be announced now, if any:
+    /// from `meetingLead` before it starts until a minute after, and not already
+    /// announced. Keyed on id and start so a moved meeting is announced again.
+    static func meetingToAnnounce(in events: [CalEvent], at now: Date, announced: Set<String>) -> CalEvent? {
+        events
+            .filter { event in
+                !event.isAllDay && event.joinURL != nil
+                    && now >= event.start.addingTimeInterval(-meetingLead)
+                    && now < event.start.addingTimeInterval(60)
+                    && !announced.contains(announcementKey(event))
+            }
+            .min { $0.start < $1.start }
+    }
+
+    static func announcementKey(_ event: CalEvent) -> String {
+        "\(event.id)@\(Int(event.start.timeIntervalSince1970))"
+    }
+
+    /// "Zoom", "Meet", ... from a join link's address.
+    static func serviceName(for url: URL) -> String? {
+        let host = url.host?.lowercased() ?? ""
+        let services = [("zoom.us", "Zoom"), ("meet.google.com", "Meet"), ("teams.microsoft.com", "Teams"),
+                        ("teams.live.com", "Teams"), ("webex.com", "Webex"), ("whereby.com", "Whereby"), ("around.co", "Around")]
+        return services.first { host == $0.0 || host.hasSuffix("." + $0.0) }?.1
+    }
+
     /// How far ahead to look. Today plus tomorrow keeps the list relevant.
     private let daysAhead = 2
 

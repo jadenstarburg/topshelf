@@ -37,17 +37,26 @@ enum NotchMetrics {
     /// Width of each "ear" shown beside the notch while collapsed.
     static let earWidth: CGFloat = 38
     /// A notification or text flashed just under the notch, or the slimmer peek strip.
-    static func toastSize(notch: CGSize, style: NotchToast.Style = .notification) -> CGSize {
+    /// `wide` makes room for a button on a peek (Join).
+    static func toastSize(notch: CGSize, style: NotchToast.Style = .notification, wide: Bool = false) -> CGSize {
         switch style {
         case .notification:
             return CGSize(width: max(notch.width + 2 * earWidth + 2 * closedTopRadius, 400), height: notch.height + 54)
         case .peek:
-            return CGSize(width: max(notch.width + 2 * earWidth + 2 * closedTopRadius, 360), height: notch.height + 34)
+            return CGSize(width: max(notch.width + 2 * earWidth + 2 * closedTopRadius, wide ? 440 : 360), height: notch.height + 34)
         }
     }
 
     static let closedTopRadius: CGFloat = 6
     static let openTopRadius: CGFloat = 10
+}
+
+/// A button on a peek, e.g. Join on a meeting reminder. A peek with one can be
+/// clicked where it is instead of opening the island when the pointer reaches it.
+struct ToastButton {
+    let title: String
+    let symbol: String
+    let url: URL
 }
 
 /// Where the island opens when the pointer goes to a toast.
@@ -78,12 +87,13 @@ struct NotchToast: Identifiable, Equatable {
     /// Colour of that symbol (the accent blue if nil).
     var tint: NSColor? = nil
     var style: Style = .notification
+    var button: ToastButton? = nil
 
     static func == (lhs: NotchToast, rhs: NotchToast) -> Bool { lhs.id == rhs.id }
 
     /// A peek strip: one line, `title` in bold then `detail`.
-    static func peek(id: String, title: String, detail: String, icon: NSImage? = nil, symbol: String, tint: NSColor? = nil, opens target: ToastTarget) -> NotchToast {
-        NotchToast(id: id, target: target, title: title, body: detail, icon: icon, symbol: symbol, tint: tint, style: .peek)
+    static func peek(id: String, title: String, detail: String, icon: NSImage? = nil, symbol: String, tint: NSColor? = nil, button: ToastButton? = nil, opens target: ToastTarget) -> NotchToast {
+        NotchToast(id: id, target: target, title: title, body: detail, icon: icon, symbol: symbol, tint: tint, style: .peek, button: button)
     }
 }
 
@@ -241,7 +251,7 @@ final class NotchController: NSObject {
     private var triggerRect: CGRect {
         if let toast = state.toast {
             // Reaching for a toast opens the island on that item.
-            let size = NotchMetrics.toastSize(notch: state.notchSize, style: toast.style)
+            let size = NotchMetrics.toastSize(notch: state.notchSize, style: toast.style, wide: toast.button != nil)
             return CGRect(
                 x: screenFrame.midX - size.width / 2,
                 y: screenFrame.maxY - size.height,
@@ -325,7 +335,16 @@ final class NotchController: NSObject {
             } else {
                 scheduleClose()
             }
+        } else if let toast = state.toast, toast.button != nil, triggerRect.contains(pointer) {
+            // A peek with a button (Join) is clicked where it is rather than opening
+            // the island. The panel takes clicks only while the pointer is over it,
+            // so the menu bar around it is never blocked.
+            panel.ignoresMouseEvents = false
+            openWork?.cancel()
+            openWork = nil
+            intent.reset()
         } else {
+            if !panel.ignoresMouseEvents { panel.ignoresMouseEvents = true }
             considerOpening(at: pointer)
         }
     }
@@ -416,25 +435,48 @@ final class NotchController: NSObject {
 
     /// Flashes a message under the notch for a few seconds. Does nothing while the island is open.
     /// A peek never cuts a notification short: it waits and shows once the notification has gone.
-    func showToast(_ toast: NotchToast, seconds: TimeInterval = 5) {
-        guard !state.isOpen else { return }
+    /// Returns false if it was dropped because the island is open.
+    @discardableResult
+    func showToast(_ toast: NotchToast, seconds: TimeInterval = 5) -> Bool {
+        guard !state.isOpen else { return false }
         if toast.style == .peek, let current = state.toast, current.style == .notification {
             queuedPeek = (toast, seconds)
-            return
+            return true
         }
         toastWork?.cancel()
         state.toast = toast
+        scheduleToastEnd(after: seconds)
+        return true
+    }
+
+    private func scheduleToastEnd(after seconds: TimeInterval) {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            self.state.toast = nil
-            if let (next, seconds) = self.queuedPeek {
-                self.queuedPeek = nil
-                // A short gap so the two read as separate messages.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.showToast(next, seconds: seconds) }
+            // Don't pull a clickable peek out from under the pointer.
+            if let toast = self.state.toast, toast.button != nil, self.triggerRect.contains(NSEvent.mouseLocation) {
+                self.scheduleToastEnd(after: 1)
+                return
             }
+            self.endToast()
         }
         toastWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
+    /// Takes the current toast down now (e.g. after its Join button was clicked).
+    func dismissToast() {
+        toastWork?.cancel()
+        endToast()
+    }
+
+    private func endToast() {
+        state.toast = nil
+        if !state.isOpen { panel.ignoresMouseEvents = true }
+        if let (next, seconds) = queuedPeek {
+            queuedPeek = nil
+            // A short gap so the two read as separate messages.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.showToast(next, seconds: seconds) }
+        }
     }
 
     /// Opens the island on its own for a few seconds (e.g. an agent needs approval).

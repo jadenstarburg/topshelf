@@ -73,7 +73,7 @@ Adding a Home widget: a `case` in `WidgetKind`, a view, and a `case` in `WidgetH
 
 - The island is a `ZStack` with a fixed frame. Any child whose minimum size exceeds that frame makes the stack overflow and re-centre, shifting everything. Keep oversized layers out of the collapsed state (see `IslandBackground`).
 - Widgets get their usable height from `@Environment(\.widgetHeight)` and must degrade when it is small. Usable height is about 160 pt at the default setting on a 13-inch screen.
-- The panel is click-through while collapsed (`ignoresMouseEvents`). Nothing in the collapsed island or a toast can be clicked; reaching for it opens the island instead.
+- The panel is click-through while collapsed (`ignoresMouseEvents`). Nothing in the collapsed island or a toast can be clicked; reaching for it opens the island instead. The one exception is a peek with a `ToastButton` (the meeting Join): while the pointer is over that strip the panel takes clicks, and it goes back to click-through as soon as the pointer leaves (`NotchController.pointerMoved`).
 - The panel rarely has keyboard focus, so system controls draw greyed out. Use `IslandToggleStyle`, `PillButton`, `IconButton` rather than stock toggles and buttons.
 - While typing in a text field, set a lock (`state.setLock`) so the island does not close when the pointer drifts off, and clear it on disappear.
 

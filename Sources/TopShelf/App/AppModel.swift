@@ -24,6 +24,8 @@ final class AppModel {
     weak var controller: NotchController?
     private var lastClosed = Date.distantPast
     private var startedAt = Date()
+    private var announcedMeetings = Set<String>()
+    private var meetingTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
 
     /// The collapsed island grows "ears" when there is something worth a glance.
@@ -72,6 +74,18 @@ final class AppModel {
             self?.controller?.showToast(toast)
         }
         if !smokeTest { inbox.start() }
+
+        // Meeting reminders: checked twice a minute and whenever the calendar changes.
+        // Not in the smoke test, which can see a real calendar on the owner's Mac.
+        if !smokeTest {
+            meetingTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
+                self?.peekAtMeeting()
+            }
+            calendar.$events
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.peekAtMeeting() }
+                .store(in: &cancellables)
+        }
 
         power.onEvent = { [weak self] event in self?.peekAtPower(event) }
         // Real hardware only: a CI runner or a charger bumped mid-test shouldn't peek.
@@ -147,6 +161,32 @@ final class AppModel {
             symbol: "music.note",
             opens: .widget(.music)
         ), seconds: 3)
+    }
+
+    /// A meeting with a video link starts within five minutes: peek with a Join button.
+    /// If the island is open it's left for later (you can see the calendar anyway),
+    /// and tried again on the next check while the meeting is still upcoming.
+    private func peekAtMeeting() {
+        guard Prefs.shared.meetingPeeks,
+              let event = CalendarModel.meetingToAnnounce(in: calendar.events, at: Date(), announced: announcedMeetings),
+              let controller else { return }
+        if controller.showToast(AppModel.meetingPeek(event, now: Date()), seconds: 15) {
+            announcedMeetings.insert(CalendarModel.announcementKey(event))
+        }
+    }
+
+    static func meetingPeek(_ event: CalEvent, now: Date) -> NotchToast {
+        let minutes = Int((event.start.timeIntervalSince(now) / 60).rounded(.up))
+        let when = minutes > 0 ? "in \(minutes) min" : "starting now"
+        let service = event.joinURL.flatMap { CalendarModel.serviceName(for: $0) }
+        return .peek(
+            id: "meeting-\(CalendarModel.announcementKey(event))",
+            title: event.title,
+            detail: [when, service].compactMap { $0 }.joined(separator: " · "),
+            symbol: "video.fill",
+            button: event.joinURL.map { ToastButton(title: "Join", symbol: "video.fill", url: $0) },
+            opens: .widget(.calendar)
+        )
     }
 
     /// Charger in or out, battery low: a short peek with what you'd want to know.
