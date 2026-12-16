@@ -298,7 +298,7 @@ final class AppModel {
             switch toast.target {
             case .inboxItem(let id):
                 inbox.selection = id
-                notch.tab = .inbox
+                notch.tab = inbox.section(ofItemID: id) == .inbox ? .inbox : .notifications
             case .widget(let kind):
                 layout.reveal(kind)
                 notch.tab = .home

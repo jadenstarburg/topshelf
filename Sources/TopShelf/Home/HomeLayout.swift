@@ -29,7 +29,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .music: return "music.note"
         case .calendar: return "calendar"
         case .agents: return "terminal.fill"
-        case .inbox: return "bell.fill"
+        case .inbox: return "tray.fill"
         case .reminders: return "checklist"
         case .duet: return "bubble.left.and.bubble.right.fill"
         case .timer: return "timer"

@@ -1,16 +1,18 @@
 import AppKit
 import SwiftUI
 
-/// Inbox tab: notifications and text conversations on the left, the selected one on the right.
+/// Inbox tab (texts and email) or Notifications tab (everything else): the
+/// list on the left, the selected one on the right.
 struct InboxView: View {
     @ObservedObject var state: NotchState
     @ObservedObject var inbox: InboxModel
+    let section: InboxSection
 
     var body: some View {
         if inbox.access == .denied {
             InboxSetup(inbox: inbox)
         } else {
-            let items = inbox.items
+            let items = inbox.items(in: section)
             let selected = items.first(where: { $0.id == inbox.selection }) ?? items.first
             HStack(alignment: .top, spacing: 12) {
                 list(items, selectedID: selected?.id).frame(width: 250)
@@ -53,10 +55,10 @@ struct InboxView: View {
             }
         } else {
             VStack(spacing: 6) {
-                Image(systemName: "bell.slash")
+                Image(systemName: section == .inbox ? "tray" : "bell.slash")
                     .font(.system(size: 22, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
-                Text("Nothing waiting")
+                Text(section == .inbox ? "No texts or email" : "No notifications")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Theme.secondary)
             }
@@ -368,16 +370,16 @@ struct ToastView: View {
     }
 }
 
-/// Home widget: the newest few Inbox rows.
+/// Home widget: the newest few texts and emails.
 struct InboxWidget: View {
     @ObservedObject var state: NotchState
     @ObservedObject var inbox: InboxModel
 
     var body: some View {
-        let items = inbox.items
+        let items = inbox.items(in: .inbox)
         if inbox.access == .denied {
             VStack(spacing: 6) {
-                Image(systemName: "bell.badge")
+                Image(systemName: "tray")
                     .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
                 PillButton(title: "Set up Inbox") { state.tab = .inbox }
@@ -385,10 +387,10 @@ struct InboxWidget: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if items.isEmpty {
             VStack(spacing: 6) {
-                Image(systemName: "bell.slash")
+                Image(systemName: "tray")
                     .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
-                Text("Nothing waiting")
+                Text("No texts or email")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.secondary)
             }

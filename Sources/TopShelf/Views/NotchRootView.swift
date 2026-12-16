@@ -346,7 +346,7 @@ struct CollapsedView: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Theme.secondary)
         } else if inbox.unreadTotal > 0 {
-            Image(systemName: "bell.fill")
+            Image(systemName: "tray.fill")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Theme.secondary)
         }
@@ -366,7 +366,7 @@ struct CollapsedView: View {
                 .frame(width: 14, height: 14)
             }
         } else if inbox.unreadTotal > 0 {
-            // Unread notifications or texts.
+            // Unread texts and email (other notifications don't earn a badge here).
             Text("\(inbox.unreadTotal)")
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(.white)
@@ -469,6 +469,8 @@ struct ExpandedView: View {
                                 Circle().fill(Theme.attention).frame(width: 6, height: 6).offset(x: -3, y: 3)
                             } else if tab == .inbox, inbox.unreadTotal > 0 {
                                 Circle().fill(Theme.accent).frame(width: 6, height: 6).offset(x: -3, y: 3)
+                            } else if tab == .notifications, inbox.unreadNotifications > 0 {
+                                Circle().fill(Theme.accent).frame(width: 6, height: 6).offset(x: -3, y: 3)
                             }
                         }
                         .contentShape(Rectangle())
@@ -502,7 +504,9 @@ struct ExpandedView: View {
         case .home:
             HomeView(state: state, layout: layout, agents: agents, model: model)
         case .inbox:
-            InboxView(state: state, inbox: inbox)
+            InboxView(state: state, inbox: inbox, section: .inbox)
+        case .notifications:
+            InboxView(state: state, inbox: inbox, section: .notifications)
         case .agents:
             AgentsView(state: state, store: agents, cloud: model.cloud)
         case .images:

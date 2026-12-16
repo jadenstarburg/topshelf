@@ -8,8 +8,8 @@ A notch dashboard for macOS that you own and can change. Touch the notch with th
 - **Calendar**: what's next today, a countdown, and a Join button for Zoom / Meet / Teams links. Five minutes before a meeting with a link, a reminder peeks out under the notch with its own Join button, clickable right there; click anywhere else on it to open the island on your calendar.
 - **Image tools**: drop images on the notch to convert format, resize, squeeze under a file size, or remove the background.
 - **Coding agents**: live status of Claude Code and Codex sessions, approve or deny permission prompts, and type a reply without leaving what you're doing.
-- **Inbox**: notifications from other apps and your text messages, flashed under the notch as they arrive, with replies to iMessage / SMS typed right there.
-- **Claude Duet**: Duet's replies flash under the notch and list in the Inbox like any other notification, and the Claude Duet widget on Home brings the Duet app forward in one click. Chatting with Duet inside the notch isn't possible: Duet has no API, URL scheme or Shortcuts support for other apps to use.
+- **Inbox and Notifications**: two tabs. Inbox (tray) holds people writing to you: your text messages, with replies to iMessage / SMS typed right there, and email notifications from Mail, Notion Mail, Outlook, Spark and similar apps, plus Gmail and Outlook on the web. Notifications (bell) holds everything else apps announce. Both flash under the notch as they arrive; only texts and email put a count on the collapsed notch.
+- **Claude Duet**: Duet's replies flash under the notch and list in the Notifications tab like any other notification, and the Claude Duet widget on Home brings the Duet app forward in one click. Chatting with Duet inside the notch isn't possible: Duet has no API, URL scheme or Shortcuts support for other apps to use.
 - **Peeks**: a slim strip slides out under the notch for a few seconds when a new song starts, a timer finishes, the charger is plugged in or out (with its wattage and the time left on battery), or the battery drops to 20% and 10%. Changing the volume or screen brightness shows a level bar there too (Apple's own indicator still appears; hiding it would need the Accessibility permission). Each can be turned off in Settings > General.
 - **Liquid Glass** panel on macOS 26 and later (a blurred panel on macOS 14 and 15), hanging from a black cap so it still reads as part of the notch.
 
@@ -64,7 +64,7 @@ macOS asks for Automation permission the first time you reply to an agent in Ter
 
 macOS has no API that lets one app see another app's notifications or your messages, so the Inbox reads the two local databases where macOS keeps them. That needs **Full Disk Access**:
 
-1. Open the Inbox tab (bell) and click **Open Full Disk Access**.
+1. Open the Inbox tab (tray) and click **Open Full Disk Access**.
 2. Click **Show TopShelf in Finder**, drag TopShelf into the list in System Settings, and switch it on.
 3. Click **Relaunch**.
 
@@ -73,7 +73,8 @@ The first time, macOS also asks for Contacts (to show names instead of numbers) 
 - **Getting them instead of the normal banners.** An app can't suppress macOS's banners, so turn them off yourself for the apps you want here: System Settings > Notifications > pick the app > alert style **None** (leave "Show in Notification Center" on). The app's notifications then arrive silently and TopShelf shows them. Settings > Inbox > **Banner styles** jumps to that pane.
 - **Reaching for a toast** opens the island on that item. For a text, that's the thread with a reply box.
 - **Replies** are sent by the Messages app itself, to the existing conversation, so it picks iMessage, SMS or RCS exactly as it would if you typed there. Starting a brand-new conversation isn't supported.
-- **Mute app** on a notification stops that app flashing in the notch; it still lists in the Inbox.
+- **Mute app** on a notification stops that app flashing in the notch; it still lists in its tab.
+- **An email app landing in Notifications?** Add its bundle identifier to `mailApps` in `Inbox/InboxModel.swift`.
 - **Limits.** Hiding something in TopShelf doesn't clear it from Notification Center, and reading a text here doesn't mark it read in Messages; macOS offers no way to do either. Nothing is sent anywhere: both databases are read on your Mac only.
 
 ## How replying to agents works
@@ -108,7 +109,7 @@ Everything is plain Swift and SwiftUI in `Sources/TopShelf`:
 | Which tab opens by default | `App/AppModel.swift` (`chooseTab`) |
 | Image presets (sizes, file-size targets, formats) | `Images/ImageTools.swift` (`ImageOptions`, `OutputFormat`) |
 | Where notifications and texts are read from | `Inbox/Sources.swift` |
-| What counts as unread, what gets a toast | `Inbox/InboxModel.swift` |
+| What counts as unread, what gets a toast, which apps count as email | `Inbox/InboxModel.swift` |
 | Collapsed island not matching your notch | Settings > Notch height (nudges it a point at a time) |
 | How tall the island may get | Settings > Max height, or `NotchMetrics` in `Notch/NotchController.swift` |
 | How agent events map to statuses | `Agents/AgentStore.swift` (`handle`) |

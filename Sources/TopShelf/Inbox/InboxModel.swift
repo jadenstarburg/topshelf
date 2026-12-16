@@ -1,7 +1,14 @@
 import AppKit
 import Combine
 
-/// One row in the Inbox list: a Messages conversation or a notification from another app.
+/// Which tab a row belongs in. Inbox is for people writing to you (texts and
+/// email); Notifications is everything else apps announce.
+enum InboxSection {
+    case inbox, notifications
+}
+
+/// One row in the Inbox or Notifications list: a Messages conversation or a
+/// notification from an app.
 struct InboxItem: Identifiable {
     enum Source {
         case conversation(Conversation)
@@ -32,6 +39,9 @@ final class InboxModel: NSObject, ObservableObject {
     /// Rows that arrived recently and haven't been looked at in TopShelf. Kept
     /// as a stored number because the collapsed notch checks it constantly.
     @Published private(set) var unreadTotal = 0
+    /// The same for the Notifications tab. Not shown on the collapsed notch:
+    /// only texts and email earn a badge there.
+    @Published private(set) var unreadNotifications = 0
 
     /// A new notification or text worth flashing in the notch.
     var onToast: ((NotchToast) -> Void)?
@@ -39,6 +49,32 @@ final class InboxModel: NSObject, ObservableObject {
     var usesSampleData = false
 
     static let messagesBundleID = "com.apple.MobileSMS"
+
+    /// Mail apps whose notifications count as email and go in the Inbox. Add an
+    /// app's bundle identifier (lowercase) here to move it from Notifications.
+    static let mailApps: Set<String> = [
+        "com.apple.mail", "notion.mail.id", "com.readdle.smartemail-mac", "com.readdle.sparkdesktop",
+        "com.microsoft.outlook", "com.superhuman.electron", "com.mimestream.mimestream",
+        "it.bloop.airmail2", "io.canarymail.mac", "com.freron.mailmate", "org.mozilla.thunderbird",
+    ]
+    /// Web mail in a browser arrives as the browser's notification, with the site
+    /// named in it, so Gmail in Chrome is still email.
+    static let webMailSites = ["mail.google.com", "outlook.live.com", "outlook.office.com", "mail.yahoo.com", "app.hey.com", "mail.proton.me"]
+
+    static func section(for notification: SystemNotification) -> InboxSection {
+        let app = notification.appID.lowercased()
+        if app == messagesBundleID.lowercased() || mailApps.contains(app) { return .inbox }
+        let text = [notification.title, notification.subtitle, notification.body].compactMap { $0 }.joined(separator: " ").lowercased()
+        if webMailSites.contains(where: { text.contains($0) }) { return .inbox }
+        return .notifications
+    }
+
+    /// Which tab a row (by its id, as toasts carry it) lives in.
+    func section(ofItemID id: String) -> InboxSection {
+        guard id.hasPrefix("notification:") else { return .inbox }
+        let key = String(id.dropFirst("notification:".count))
+        return notifications.first { $0.id == key }.map(InboxModel.section(for:)) ?? .notifications
+    }
 
     private let contacts = ContactsDirectory()
     private let queue = DispatchQueue(label: "topshelf.inbox", qos: .utility)
@@ -218,10 +254,11 @@ final class InboxModel: NSObject, ObservableObject {
         return conversation.messages.filter { !$0.isFromMe && !$0.isRead && $0.id > seen && $0.date > cutoff }.count
     }
 
-    /// Conversations and notifications in one list, newest first.
-    var items: [InboxItem] {
+    /// One tab's rows, newest first: texts and email for Inbox, the rest for
+    /// Notifications.
+    func items(in section: InboxSection) -> [InboxItem] {
         var items: [InboxItem] = []
-        for conversation in conversations {
+        for conversation in conversations where section == .inbox {
             guard let last = conversation.messages.last else { continue }
             let id = itemID(for: conversation)
             if dismissedIDs.contains(id + "@\(last.id)") { continue }
@@ -240,6 +277,7 @@ final class InboxModel: NSObject, ObservableObject {
             let id = "notification:\(notification.id)"
             if dismissedIDs.contains(id) { continue }
             if hideMessages, notification.appID.lowercased() == InboxModel.messagesBundleID.lowercased() { continue }
+            if InboxModel.section(for: notification) != section { continue }
             items.append(InboxItem(
                 id: id,
                 source: .notification(notification),
@@ -259,13 +297,15 @@ final class InboxModel: NSObject, ObservableObject {
             let last = conversation.messages.last?.id ?? 0
             if !dismissedIDs.contains(itemID(for: conversation) + "@\(last)") { total += 1 }
         }
+        var other = 0
         let hideMessages = messagesReadable || usesSampleData
         for notification in notifications where !seenNotificationIDs.contains(notification.id) {
             if dismissedIDs.contains("notification:\(notification.id)") || isMuted(notification.appID) { continue }
             if hideMessages, notification.appID.lowercased() == InboxModel.messagesBundleID.lowercased() { continue }
-            total += 1
+            if InboxModel.section(for: notification) == .inbox { total += 1 } else { other += 1 }
         }
         if unreadTotal != total { unreadTotal = total }
+        if unreadNotifications != other { unreadNotifications = other }
     }
 
     /// For smoke tests: load sample rows as if they had just been read from disk.

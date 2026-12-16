@@ -2,12 +2,13 @@ import AppKit
 import Combine
 
 enum NotchTab: String, CaseIterable {
-    case home, inbox, agents, images, settings
+    case home, inbox, notifications, agents, images, settings
 
     var symbol: String {
         switch self {
         case .home: return "house.fill"
-        case .inbox: return "bell.fill"
+        case .inbox: return "tray.fill"
+        case .notifications: return "bell.fill"
         case .agents: return "terminal.fill"
         case .images: return "photo.fill"
         case .settings: return "gearshape.fill"
@@ -18,6 +19,7 @@ enum NotchTab: String, CaseIterable {
         switch self {
         case .home: return "Home"
         case .inbox: return "Inbox"
+        case .notifications: return "Notifications"
         case .agents: return "Agents"
         case .images: return "Images"
         case .settings: return "Settings"

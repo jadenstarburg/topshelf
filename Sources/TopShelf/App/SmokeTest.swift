@@ -113,6 +113,7 @@ final class SmokeTest {
                 layout.editing = false
                 notch.tab = .inbox
             }),
+            ("notifications", { notch.tab = .notifications }),
             ("agents", { notch.tab = .agents }),
             ("images", { notch.tab = .images }),
             ("settings", { notch.tab = .settings }),
@@ -202,7 +203,8 @@ final class SmokeTest {
                 ]),
             ],
             notifications: [
-                SystemNotification(id: "n1", appID: "com.apple.mail", title: "Build finished", subtitle: "TopShelf", body: "All checks passed on main.", date: Date().addingTimeInterval(-300)),
+                SystemNotification(id: "n1", appID: "com.apple.mail", title: "Alex Chen", subtitle: "Race weekend plans", body: "Booked the cabin for Friday and Saturday. Can you bring the cooler?", date: Date().addingTimeInterval(-300)),
+                SystemNotification(id: "n4", appID: "com.apple.iCal", title: "Dentist", subtitle: nil, body: "Tomorrow at 9:00 AM", date: Date().addingTimeInterval(-200)),
                 SystemNotification(id: "n3", appID: "sample.duet", title: "Claude Duet", subtitle: nil, body: "Your Thursday flight is booked. Want me to add it to your calendar?", date: Date().addingTimeInterval(-120)),
                 SystemNotification(id: "n2", appID: "com.apple.reminders", title: "Reminders", subtitle: nil, body: "Stretch after the run", date: earlier.addingTimeInterval(-1200)),
             ]
