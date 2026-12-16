@@ -119,6 +119,7 @@ struct SettingsView: View {
                         toggle("Meeting reminders with Join", $prefs.meetingPeeks)
                         toggle("Volume and brightness bar", $prefs.levelPeeks)
                         toggle("Clipboard history (memory only)", $prefs.clipboardHistory)
+                        toggle("Swipe down to open, up to close", $prefs.trackpadGestures)
                         HStack(spacing: 6) {
                             label("Hover delay")
                             Slider(value: $prefs.hoverDelay, in: 0...0.5)

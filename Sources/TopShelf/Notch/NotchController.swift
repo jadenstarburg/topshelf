@@ -152,6 +152,10 @@ final class NotchController: NSObject {
     private var toastWork: DispatchWorkItem?
     /// A peek waiting for the current notification to finish (only the latest is kept).
     private var queuedPeek: (NotchToast, TimeInterval)?
+    private var gestures = NotchGestureTracker()
+    /// After a gesture closes the island or dismisses a peek, the pointer is
+    /// still sitting on the notch; don't reopen until it has moved away once.
+    private var holdShutUntilPointerLeaves = false
 
     init(state: NotchState, panel: NotchPanel) {
         self.state = state
@@ -186,7 +190,16 @@ final class NotchController: NSObject {
 
         if let scroll = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel, handler: { [weak self] event in
             self?.scrolled(event)
+            self?.gesture(event)
             return event
+        }) {
+            monitors.append(scroll)
+        }
+        // While collapsed the panel is click-through, so scrolls over the notch go
+        // to the app underneath; a global monitor still sees them (no permission
+        // needed for mouse and scroll events, only for keys).
+        if let scroll = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: { [weak self] event in
+            self?.gesture(event)
         }) {
             monitors.append(scroll)
         }
@@ -304,6 +317,47 @@ final class NotchController: NSObject {
         }
     }
 
+    /// Two-finger gestures on the notch (see NotchGestureTracker):
+    /// - closed: pull down over the notch to open
+    /// - a peek or notification showing: pull down to open on it, push up or
+    ///   flick sideways to dismiss it
+    /// - open: push up over the top strip (tabs and date) to close. Only there,
+    ///   because the lists below scroll with the same motion.
+    private func gesture(_ event: NSEvent) {
+        guard Prefs.shared.trackpadGestures else { return }
+        guard let direction = gestures.feed(
+            dx: event.scrollingDeltaX,
+            dy: event.scrollingDeltaY,
+            began: event.phase.contains(.began) || event.phase.contains(.mayBegin),
+            hasPhases: !event.phase.isEmpty || !event.momentumPhase.isEmpty,
+            momentum: !event.momentumPhase.isEmpty,
+            inverted: event.isDirectionInvertedFromDevice
+        ) else { return }
+        let pointer = NSEvent.mouseLocation
+        if state.isOpen {
+            guard direction == .up, topStripRect.contains(pointer), state.locks.isEmpty else { return }
+            peekUntil = .distantPast
+            holdShutUntilPointerLeaves = true
+            close()
+        } else if triggerRect.contains(pointer) {
+            switch direction {
+            case .down:
+                open()
+            case .up, .sideways:
+                guard state.toast != nil else { return }
+                holdShutUntilPointerLeaves = true
+                dismissToast()
+            }
+        }
+    }
+
+    /// The open island's top strip: the black cap with the tabs and the date.
+    private var topStripRect: CGRect {
+        let size = state.openSize
+        let band = state.notchSize.height + 30
+        return CGRect(x: screenFrame.midX - size.width / 2, y: screenFrame.maxY - band, width: size.width, height: band)
+    }
+
     /// Turns a horizontal trackpad swipe (or shift-scroll) into a single page flip.
     private func scrolled(_ event: NSEvent) {
         guard state.isOpen, state.tab == .home else { return }
@@ -358,6 +412,10 @@ final class NotchController: NSObject {
     /// While closed: open when the pointer has settled on the notch (see HoverIntent).
     private func considerOpening(at pointer: CGPoint) {
         let inside = triggerRect.contains(pointer)
+        if holdShutUntilPointerLeaves {
+            guard !inside else { return }
+            holdShutUntilPointerLeaves = false
+        }
         let dwell = Prefs.shared.hoverDelay
         // Dragging a file in needs the drop targets at once, and "Instant" in
         // Settings means exactly that: skip the intent check.

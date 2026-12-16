@@ -1,6 +1,6 @@
 # TopShelf
 
-A notch dashboard for macOS that you own and can change. Touch the notch with the pointer and it opens; move away and it closes.
+A notch dashboard for macOS that you own and can change. Touch the notch with the pointer and it opens; move away and it closes. On a trackpad you can also swipe two fingers down on the notch to open it, up on the island's top strip to close it, and up or sideways on a peek or notification to dismiss it (Settings > General turns this off).
 
 - **Home widgets**: pages of widgets you arrange yourself. Ships with Now Playing, Calendar, Reminders, Agents, Inbox, Timer, Weather, a file Shelf and Clipboard history.
 - **Reminders**: your open reminders from the Reminders app, soonest first. Click the circle to check one off; type in the box to add one, and a date in the text ("call the vet tomorrow at 3pm") becomes the due date.
