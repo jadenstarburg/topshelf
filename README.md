@@ -10,7 +10,7 @@ A notch dashboard for macOS that you own and can change. Touch the notch with th
 - **Coding agents**: live status of Claude Code and Codex sessions, approve or deny permission prompts, and type a reply without leaving what you're doing.
 - **Inbox**: notifications from other apps and your text messages, flashed under the notch as they arrive, with replies to iMessage / SMS typed right there.
 - **Claude Duet**: Duet's replies flash under the notch and list in the Inbox like any other notification, and the Claude Duet widget on Home brings the Duet app forward in one click. Chatting with Duet inside the notch isn't possible: Duet has no API, URL scheme or Shortcuts support for other apps to use.
-- **Peeks**: a slim strip slides out under the notch for a few seconds when a new song starts, a timer finishes, the charger is plugged in or out (with its wattage and the time left on battery), or the battery drops to 20% and 10%. Each can be turned off in Settings > General.
+- **Peeks**: a slim strip slides out under the notch for a few seconds when a new song starts, a timer finishes, the charger is plugged in or out (with its wattage and the time left on battery), or the battery drops to 20% and 10%. Changing the volume or screen brightness shows a level bar there too (Apple's own indicator still appears; hiding it would need the Accessibility permission). Each can be turned off in Settings > General.
 - **Liquid Glass** panel on macOS 26 and later (a blurred panel on macOS 14 and 15), hanging from a black cap so it still reads as part of the notch.
 
 ## Arranging Home

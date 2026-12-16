@@ -78,6 +78,13 @@ final class SmokeTest {
         delay += 1.2
         after(delay) { self.snapshot("peek-meeting") }
         delay += 2
+        // A level peek, the way a volume key press shows.
+        after(delay) {
+            self.controller.showToast(AppModel.levelPeek(LevelChange(kind: .volume, level: 0.62)), seconds: 2.5)
+        }
+        delay += 1.2
+        after(delay) { self.snapshot("peek-volume") }
+        delay += 2
 
         let layout = model.layout
         let notch = model.notch

@@ -54,7 +54,7 @@ git config core.hooksPath scripts/git-hooks
 | `Sources/TopShelf/Inbox` | Notification and Messages readers (`Sources.swift`), `InboxModel`, Duet helper |
 | `Sources/TopShelf/Agents` | Hook server, hook installer, session store, terminal typing, cloud sessions |
 | `Sources/TopShelf/Music`, `Calendar`, `Images` | One model each |
-| `Sources/TopShelf/System` | Hardware and system state: `PowerModel` (battery and charger, IOKit) |
+| `Sources/TopShelf/System` | Hardware and system state: `PowerModel` (battery and charger, IOKit), `LevelsModel` (volume via CoreAudio, brightness via private DisplayServices) |
 | `Sources/TopShelf/App` | `AppModel` (wires everything), `AppDelegate`, `SmokeTest` |
 | `Sources/topshelf-hook` | Tiny CLI that agent hooks run; forwards to the app over a unix socket |
 
@@ -94,6 +94,7 @@ Expect these to break on some macOS update, and check them first when the owner 
 - Notifications: `~/Library/Group Containers/group.com.apple.usernoted/db2/db`.
 - Messages: `~/Library/Messages/chat.db`, including the `attributedBody` typedstream decoder.
 - Typing replies into Terminal / iTerm via AppleScript.
+- Screen brightness: `DisplayServicesGetBrightness` from the private DisplayServices framework, polled in `System/LevelsModel.swift`. If it disappears, the brightness bar just stops appearing; volume is public CoreAudio and unaffected.
 
 ## What has never been verified on real hardware
 

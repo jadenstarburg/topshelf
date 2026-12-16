@@ -19,6 +19,7 @@ final class AppModel {
     let inbox = InboxModel()
     let reminders = RemindersModel()
     let power = PowerModel()
+    let levels = LevelsModel()
     let hookServer = HookServer()
 
     weak var controller: NotchController?
@@ -87,6 +88,17 @@ final class AppModel {
                 .store(in: &cancellables)
         }
 
+        levels.onChange = { [weak self] change in
+            guard Prefs.shared.levelPeeks else { return }
+            // Same id for every change of a kind, so the bar updates in place
+            // and stays up until 1.5 s after the last press.
+            self?.controller?.showToast(AppModel.levelPeek(change), seconds: 1.5)
+        }
+        levels.isShowing = { [weak self] kind in
+            self?.notch.toast?.id == AppModel.levelPeekID(kind)
+        }
+        if !smokeTest { levels.start() }
+
         power.onEvent = { [weak self] event in self?.peekAtPower(event) }
         // Real hardware only: a CI runner or a charger bumped mid-test shouldn't peek.
         if !smokeTest { power.start() }
@@ -124,6 +136,7 @@ final class AppModel {
     func stop() {
         nowPlaying.stop()
         power.stop()
+        levels.stop()
         hookServer.stop()
     }
 
@@ -187,6 +200,34 @@ final class AppModel {
             button: event.joinURL.map { ToastButton(title: "Join", symbol: "video.fill", url: $0) },
             opens: .widget(.calendar)
         )
+    }
+
+    static func levelPeekID(_ kind: LevelKind) -> String {
+        kind == .volume ? "level-volume" : "level-brightness"
+    }
+
+    static func levelPeek(_ change: LevelChange) -> NotchToast {
+        let symbol: String
+        switch change.kind {
+        case .volume:
+            if change.muted { symbol = "speaker.slash.fill" }
+            else if change.level < 0.01 { symbol = "speaker.fill" }
+            else if change.level < 0.34 { symbol = "speaker.wave.1.fill" }
+            else if change.level < 0.67 { symbol = "speaker.wave.2.fill" }
+            else { symbol = "speaker.wave.3.fill" }
+        case .brightness:
+            symbol = change.level < 0.5 ? "sun.min.fill" : "sun.max.fill"
+        }
+        var toast = NotchToast.peek(
+            id: levelPeekID(change.kind),
+            title: change.kind == .volume ? "Volume" : "Brightness",
+            detail: "",
+            symbol: symbol,
+            tint: .white,
+            opens: .tab(.home)
+        )
+        toast.level = change.muted ? 0 : change.level
+        return toast
     }
 
     /// Charger in or out, battery low: a short peek with what you'd want to know.

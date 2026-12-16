@@ -32,6 +32,8 @@ final class Prefs: ObservableObject {
     @Published var hiddenCalendarIDs: [String] { didSet { defaults.set(hiddenCalendarIDs, forKey: "hiddenCalendarIDs") } }
     /// Flash new notifications and texts in the notch as they arrive.
     @Published var showToasts: Bool { didSet { defaults.set(showToasts, forKey: "showToasts") } }
+    /// A level bar under the notch when you change the volume or screen brightness.
+    @Published var levelPeeks: Bool { didSet { defaults.set(levelPeeks, forKey: "levelPeeks") } }
     /// Peek with a Join button five minutes before a meeting that has a video link.
     @Published var meetingPeeks: Bool { didSet { defaults.set(meetingPeeks, forKey: "meetingPeeks") } }
     /// Peek when the charger is plugged in or out, and when the battery runs low.
@@ -67,6 +69,7 @@ final class Prefs: ObservableObject {
             "peekOnTrackChange": true,
             "powerAlerts": true,
             "meetingPeeks": true,
+            "levelPeeks": true,
             "weatherCity": "Bella Vista, Arkansas",
             "weatherLatitude": 36.47,
             "weatherLongitude": -94.27,
@@ -86,6 +89,7 @@ final class Prefs: ObservableObject {
         peekOnTrackChange = store.bool(forKey: "peekOnTrackChange")
         powerAlerts = store.bool(forKey: "powerAlerts")
         meetingPeeks = store.bool(forKey: "meetingPeeks")
+        levelPeeks = store.bool(forKey: "levelPeeks")
         mutedApps = store.stringArray(forKey: "mutedApps") ?? []
         weatherCity = store.string(forKey: "weatherCity") ?? "Bella Vista, Arkansas"
         weatherLatitude = store.double(forKey: "weatherLatitude")

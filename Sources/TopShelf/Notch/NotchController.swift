@@ -88,8 +88,12 @@ struct NotchToast: Identifiable, Equatable {
     var tint: NSColor? = nil
     var style: Style = .notification
     var button: ToastButton? = nil
+    /// 0...1: draw a level bar (volume, brightness) instead of the detail text.
+    var level: Double? = nil
 
-    static func == (lhs: NotchToast, rhs: NotchToast) -> Bool { lhs.id == rhs.id }
+    /// Same message, same toast. The level counts too, so a volume bar that keeps
+    /// its id still redraws as the level moves.
+    static func == (lhs: NotchToast, rhs: NotchToast) -> Bool { lhs.id == rhs.id && lhs.level == rhs.level }
 
     /// A peek strip: one line, `title` in bold then `detail`.
     static func peek(id: String, title: String, detail: String, icon: NSImage? = nil, symbol: String, tint: NSColor? = nil, button: ToastButton? = nil, opens target: ToastTarget) -> NotchToast {
@@ -439,6 +443,11 @@ final class NotchController: NSObject {
     @discardableResult
     func showToast(_ toast: NotchToast, seconds: TimeInterval = 5) -> Bool {
         guard !state.isOpen else { return false }
+        // A level bar is only useful right now, and Apple's indicator shows anyway:
+        // it never interrupts a notification or a peek you might click.
+        if toast.level != nil, let current = state.toast, current.style == .notification || current.button != nil {
+            return false
+        }
         if toast.style == .peek, let current = state.toast, current.style == .notification {
             queuedPeek = (toast, seconds)
             return true
