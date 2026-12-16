@@ -85,7 +85,7 @@ Adding a Home widget: a `case` in `WidgetKind`, a view, and a `case` in `WidgetH
 - Glass panel with a black cap by the notch; collapsed state stays black. The open island's top corners flare wide into the menu bar (`NotchMetrics.openTopRadius`) and the cap fades slowly into the glass.
 - Tabs live in a floating pill under the open island (`FloatingTabBar`), not in the header; Settings > Tab bar picks which tabs show (Settings itself always shows). The header holds the date badge and Home's pages.
 - Home is pages of widget slots.
-- Agent status stays in the Agents tab and widget: no ears, Home strip, tab-bar dot or popping open unless Settings > "Agent alerts outside the Agents tab" is on (`Prefs.agentAlerts`, off by default). The owner works with agents all day and doesn't want to be nagged.
+- Agent status stays in the Agents tab and widget: no ears, Home strip, tab-bar dot or popping open unless Settings > "Agent alerts outside the Agents tab" is on (`Prefs.agentAlerts`, off by default). The owner works with agents all day and doesn't want to be nagged. The exception is a toast when an agent finishes its turn (`Prefs.agentFinishToasts`, on), which opens that session.
 - Meeting countdown in the ears (and pill) only for events with a video link: orange to the start from 15 minutes out, green to the end while it's on.
 - Inbox reads the notification and Messages databases with Full Disk Access; the owner turns off system banners per app themselves.
 - Inbox tab is texts and email only; every other notification goes in the Notifications tab. Only Inbox unread counts on the collapsed notch. Email is decided by app (`InboxModel.mailApps`) or a web-mail site named in a browser notification.

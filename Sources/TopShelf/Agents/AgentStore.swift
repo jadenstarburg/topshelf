@@ -88,6 +88,11 @@ final class AgentStore: NSObject, ObservableObject {
 
     /// A session just started needing you (approval or a question).
     var onAttention: ((AgentSession) -> Void)?
+    /// A session just finished its turn.
+    var onFinish: ((AgentSession) -> Void)?
+    /// The Agents tab selects this session the next time it shows (set when
+    /// you click a "finished" toast), then clears it.
+    @Published var focusID: String?
     /// Smoke tests set this to auto-approve chosen sessions so the round trip can be verified.
     var autoApproveForTesting: ((String) -> Bool)?
 
@@ -236,6 +241,9 @@ final class AgentStore: NSObject, ObservableObject {
 
         if session.status.needsAttention, !previousStatus.needsAttention {
             onAttention?(session)
+        }
+        if session.status == .done, previousStatus != .done {
+            onFinish?(session)
         }
     }
 

@@ -29,6 +29,8 @@ final class Prefs: ObservableObject {
     /// the tab-bar dot and popping open. Off by default: the owner works with
     /// agents all day and checks the Agents tab when they choose to.
     @Published var agentAlerts: Bool { didSet { defaults.set(agentAlerts, forKey: "agentAlerts") } }
+    /// A peek under the notch when an agent finishes its turn.
+    @Published var agentFinishToasts: Bool { didSet { defaults.set(agentFinishToasts, forKey: "agentFinishToasts") } }
     @Published var autoOpenOnAttention: Bool { didSet { defaults.set(autoOpenOnAttention, forKey: "autoOpenOnAttention") } }
     /// Poll `claude agents --json` to find sessions that started before hooks were installed.
     @Published var discoverClaudeSessions: Bool { didSet { defaults.set(discoverClaudeSessions, forKey: "discoverClaudeSessions") } }
@@ -79,6 +81,7 @@ final class Prefs: ObservableObject {
             "permissionHoldSeconds": 300.0,
             "autoOpenOnAttention": true,
             "agentAlerts": false,
+            "agentFinishToasts": true,
             "discoverClaudeSessions": true,
             "saveNextToOriginal": true,
             "maxHeightFraction": 0.25,
@@ -103,6 +106,7 @@ final class Prefs: ObservableObject {
         permissionHoldSeconds = store.double(forKey: "permissionHoldSeconds")
         autoOpenOnAttention = store.bool(forKey: "autoOpenOnAttention")
         agentAlerts = store.bool(forKey: "agentAlerts")
+        agentFinishToasts = store.bool(forKey: "agentFinishToasts")
         discoverClaudeSessions = store.bool(forKey: "discoverClaudeSessions")
         saveNextToOriginal = store.bool(forKey: "saveNextToOriginal")
         hiddenCalendarIDs = store.stringArray(forKey: "hiddenCalendarIDs") ?? []

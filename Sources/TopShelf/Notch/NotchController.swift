@@ -75,6 +75,8 @@ enum ToastTarget {
     /// Home, on the page that holds this widget.
     case widget(WidgetKind)
     case tab(NotchTab)
+    /// The Agents tab, on this session.
+    case agentSession(String)
 }
 
 /// A brief message shown under the notch without opening the island.

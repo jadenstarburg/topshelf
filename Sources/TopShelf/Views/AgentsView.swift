@@ -30,6 +30,15 @@ struct AgentsView: View {
             detail.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .onDisappear { state.setLock("reply", false) }
+        .onAppear(perform: takeFocus)
+        .onChange(of: store.focusID) { _, _ in takeFocus() }
+    }
+
+    /// Opened from a "finished" toast: show that session.
+    private func takeFocus() {
+        guard let id = store.focusID else { return }
+        selection = id
+        store.focusID = nil
     }
 
     private var sidebar: some View {

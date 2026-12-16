@@ -70,6 +70,17 @@ final class SmokeTest {
         delay += 1.2
         after(delay) { self.snapshot("peek-power") }
         delay += 2
+        // An agent finishing its turn.
+        after(delay) {
+            if var session = self.model.agents.sessions.first {
+                session.status = .done
+                session.lastMessage = "Added the meeting countdown to the notch and pill, built, installed and pushed to main."
+                self.controller.showToast(AppModel.agentFinishedPeek(session), seconds: 2.5)
+            }
+        }
+        delay += 1.2
+        after(delay) { self.snapshot("peek-agent") }
+        delay += 2
         // A meeting reminder: the wider peek with a Join button.
         after(delay) {
             let event = CalEvent(id: "m", title: "Weekly sync", start: Date().addingTimeInterval(4 * 60 + 30), end: Date().addingTimeInterval(34 * 60), isAllDay: false, color: .systemBlue, location: nil, joinURL: URL(string: "https://meet.google.com/abc-defg-hij"), calendarID: "a")

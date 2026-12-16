@@ -30,6 +30,7 @@ struct SettingsView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         toggle("Approve prompts from the notch", $prefs.approveFromNotch)
+                        toggle("Show when an agent finishes", $prefs.agentFinishToasts)
                         toggle("Agent alerts outside the Agents tab", $prefs.agentAlerts)
                             .help("The notch's ears, the strip on Home, the dot on the Agents tab and popping open. Off: agents only show in the Agents tab and widget.")
                         if prefs.agentAlerts {

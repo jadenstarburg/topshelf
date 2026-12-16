@@ -60,7 +60,7 @@ That compiles, bundles, copies to `/Applications` and launches.
 ## First run
 
 1. **Calendar**: allow access when macOS asks. It reads whatever accounts are set up in the Calendar app.
-2. **Agents**: open the notch, go to Settings (gear), and click **Install** next to Claude Code and/or Codex. This adds hook entries to `~/.claude/settings.json` and `~/.codex/hooks.json` (a one-time backup of each file is saved alongside as `*.topshelf-backup`). Sessions started after that report in. Their status shows only in the Agents tab and widget; turn on Settings > "Agent alerts outside the Agents tab" for alerts in the notch, a strip on Home and popping open. Codex asks you to review new hooks the next time it starts.
+2. **Agents**: open the notch, go to Settings (gear), and click **Install** next to Claude Code and/or Codex. This adds hook entries to `~/.claude/settings.json` and `~/.codex/hooks.json` (a one-time backup of each file is saved alongside as `*.topshelf-backup`). Sessions started after that report in. When one finishes its turn, a toast under the notch shows its last reply; click it to open that session (Settings > "Show when an agent finishes"). Otherwise their status shows only in the Agents tab and widget; turn on Settings > "Agent alerts outside the Agents tab" for alerts in the notch, a strip on Home and popping open. Codex asks you to review new hooks the next time it starts.
 3. **Open at login**: toggle it in Settings.
 
 macOS asks for Automation permission the first time you reply to an agent in Terminal or iTerm.

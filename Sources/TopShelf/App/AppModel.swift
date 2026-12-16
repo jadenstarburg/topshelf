@@ -57,6 +57,12 @@ final class AppModel {
             guard Prefs.shared.agentAlerts, Prefs.shared.autoOpenOnAttention else { return }
             self?.controller?.peek(tab: .agents, seconds: 8)
         }
+        // A toast when an agent finishes its turn. Its own setting, on even
+        // with agent alerts off: finishing is worth hearing about, waiting isn't.
+        agents.onFinish = { [weak self] session in
+            guard Prefs.shared.agentFinishToasts, let self else { return }
+            self.controller?.showToast(AppModel.agentFinishedPeek(session), seconds: 5)
+        }
         images.requestPeek = { [weak self] in
             self?.controller?.peek(tab: .images, seconds: 6)
         }
@@ -253,6 +259,21 @@ final class AppModel {
         )
     }
 
+    static func agentFinishedPeek(_ session: AgentSession) -> NotchToast {
+        // Two lines, so the agent's closing message is readable: its last reply
+        // when the hook sent one, otherwise just "Finished".
+        let message = (session.lastMessage ?? session.activity).trimmingCharacters(in: .whitespacesAndNewlines)
+        return NotchToast(
+            id: "agent-done-\(session.id)-\(Int(session.updatedAt.timeIntervalSince1970))",
+            target: .agentSession(session.id),
+            title: "\(session.title) finished",
+            body: message.isEmpty ? "Finished" : message,
+            icon: nil,
+            symbol: "checkmark.circle.fill",
+            tint: .systemGreen
+        )
+    }
+
     static func levelPeekID(_ kind: LevelKind) -> String {
         kind == .volume ? "level-volume" : "level-brightness"
     }
@@ -350,6 +371,9 @@ final class AppModel {
             case .inboxItem(let id):
                 inbox.selection = id
                 notch.tab = inbox.section(ofItemID: id) == .inbox ? .inbox : .notifications
+            case .agentSession(let id):
+                agents.focusID = id
+                notch.tab = .agents
             case .widget(let kind):
                 layout.reveal(kind)
                 notch.tab = .home

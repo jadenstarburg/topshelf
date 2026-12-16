@@ -348,7 +348,9 @@ struct ToastView: View {
                     if let icon = toast.icon {
                         Image(nsImage: icon).resizable()
                     } else {
-                        Image(systemName: "bell.badge.fill").foregroundStyle(Theme.secondary)
+                        Image(systemName: toast.symbol ?? "bell.badge.fill")
+                            .font(.system(size: toast.symbol == nil ? 13 : 20, weight: .semibold))
+                            .foregroundStyle(toast.tint.map { Color(nsColor: $0) } ?? Theme.secondary)
                     }
                 }
                 .frame(width: 30, height: 30)
