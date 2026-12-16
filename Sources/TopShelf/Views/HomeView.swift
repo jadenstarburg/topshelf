@@ -115,7 +115,7 @@ struct WidgetHost: View {
     @ViewBuilder private var content: some View {
         switch slot.kind {
         case .music:
-            NowPlayingView(model: model.nowPlaying, size: slot.size)
+            NowPlayingView(model: model.nowPlaying, outputs: model.audioOutputs, size: slot.size)
         case .calendar:
             CalendarView(model: model.calendar, size: slot.size)
         case .agents:
@@ -242,18 +242,30 @@ struct HomePager: View {
 
 // MARK: - Now playing
 
+/// Now Playing, laid out like a phone's lock-screen player: artwork, title and
+/// artist with bars in the album's color; a progress bar with elapsed and
+/// remaining time either side; then the controls, with the sound output on the
+/// right. Clicking the output swaps the controls for a list of outputs.
 struct NowPlayingView: View {
     @ObservedObject var model: NowPlayingModel
+    @ObservedObject var outputs: AudioOutputModel
     var size: WidgetSize = .large
     @Environment(\.widgetHeight) private var height
+    @State private var choosingOutput = false
 
     var body: some View {
         if let track = model.track {
-            if size == .large {
-                wide(track)
-            } else {
-                narrow(track)
+            VStack(alignment: .leading, spacing: 10) {
+                heading(track)
+                if choosingOutput {
+                    outputList
+                } else {
+                    Spacer(minLength: 0)
+                    PlaybackBar(model: model, track: track)
+                    controls(track)
+                }
             }
+            .animation(.snappy(duration: 0.22), value: choosingOutput)
         } else {
             VStack(spacing: 8) {
                 Image(systemName: "music.note")
@@ -271,24 +283,36 @@ struct NowPlayingView: View {
         }
     }
 
-    /// The artwork with a soft glow in its own color, brighter while playing,
-    /// and bars on its corner once it's big enough for them not to look cramped.
+    private var artworkSide: CGFloat { size == .large && height >= 150 ? 58 : 46 }
+
+    private func heading(_ track: Track) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            artworkButton(artworkSide)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(track.title)
+                    .font(.system(size: size == .large ? 16 : 14, weight: .bold))
+                    .lineLimit(1)
+                if !track.artist.isEmpty {
+                    Text(track.artist)
+                        .font(.system(size: size == .large ? 14 : 12))
+                        .foregroundStyle(Theme.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.top, 4)
+            Spacer(minLength: 4)
+            EqualizerBars(playing: track.isPlaying, color: model.artworkColor.map { Color(nsColor: $0) } ?? Theme.secondary)
+                .frame(height: 14)
+                .padding(.top, 6)
+        }
+    }
+
+    /// The artwork with a soft glow in its own color, brighter while playing.
     private func artworkButton(_ side: CGFloat) -> some View {
         let playing = model.track?.isPlaying == true
         let tint = model.artworkColor.map { Color(nsColor: $0) }
         return Button(action: model.openPlayer) {
             ArtworkView(image: model.artwork, size: side, corner: 12)
-                .overlay(alignment: .bottomTrailing) {
-                    if side >= 56 {
-                        EqualizerBars(playing: playing, color: .white)
-                            .frame(height: 10)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 4)
-                            .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                            .padding(5)
-                            .opacity(playing ? 1 : 0)
-                    }
-                }
         }
         .buttonStyle(.plain)
         .help("Open the player")
@@ -297,92 +321,72 @@ struct NowPlayingView: View {
         .animation(.easeInOut(duration: 0.6), value: model.artworkColor)
     }
 
-    private func titles(_ track: Track, alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 2) {
-            Text(track.title)
-                .font(.system(size: 14, weight: .semibold))
-                .lineLimit(height < 150 ? 1 : 2)
-                .multilineTextAlignment(alignment == .center ? .center : .leading)
-            if !track.artist.isEmpty {
-                Text(track.artist)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.secondary)
-                    .lineLimit(1)
-            }
-            if !track.album.isEmpty, alignment != .center {
-                Text(track.album)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.tertiary)
-                    .lineLimit(1)
-            }
-        }
-    }
-
     private func controls(_ track: Track) -> some View {
-        HStack(spacing: 12) {
-            IconButton(symbol: "backward.fill", size: 14, help: "Previous", action: model.previous)
-            IconButton(symbol: track.isPlaying ? "pause.fill" : "play.fill", size: 21, help: "Play / Pause", action: model.togglePlayPause)
-            IconButton(symbol: "forward.fill", size: 14, help: "Next", action: model.next)
+        HStack(spacing: 0) {
+            IconButton(symbol: "list.bullet", size: 14, help: "Open the player", action: model.openPlayer)
+            Spacer(minLength: 4)
+            IconButton(symbol: "backward.fill", size: 18, help: "Previous", action: model.previous)
+            Spacer(minLength: 4)
+            IconButton(symbol: track.isPlaying ? "pause.fill" : "play.fill", size: 24, help: "Play / Pause", action: model.togglePlayPause)
+            Spacer(minLength: 4)
+            IconButton(symbol: "forward.fill", size: 18, help: "Next", action: model.next)
+            Spacer(minLength: 4)
+            IconButton(symbol: outputs.current?.symbol ?? "speaker.wave.2", size: 14, help: "Sound output: \(outputs.current?.name ?? "unknown")") {
+                outputs.refresh()
+                choosingOutput = true
+            }
         }
     }
 
-    /// Artwork beside the text: used when the widget is large.
-    private func wide(_ track: Track) -> some View {
-        // Leave room for the progress bar under the artwork.
-        let side = min(100, max(56, height - 42))
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 12) {
-                artworkButton(side)
-                VStack(alignment: .leading, spacing: 4) {
-                    titles(track, alignment: .leading)
-                    Spacer(minLength: 0)
-                    controls(track)
-                }
-                .frame(height: side, alignment: .topLeading)
-            }
-            PlaybackBar(model: model, track: track)
-            Spacer(minLength: 0)
-        }
-    }
-
-    /// Used when the widget is medium: stacked and centred if there's height
-    /// for it, otherwise a small cover beside the title.
-    @ViewBuilder
-    private func narrow(_ track: Track) -> some View {
-        if height >= 215 {
-            VStack(spacing: 7) {
-                artworkButton(84)
-                titles(track, alignment: .center)
-                controls(track)
-                PlaybackBar(model: model, track: track)
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity)
-        } else {
-            VStack(spacing: 5) {
-                HStack(spacing: 8) {
-                    artworkButton(46)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(track.title)
-                            .font(.system(size: 12, weight: .semibold))
-                            .lineLimit(1)
-                        Text(track.artist)
-                            .font(.system(size: 11))
-                            .foregroundStyle(Theme.secondary)
-                            .lineLimit(1)
+    /// Every sound output; the current one is ticked. Picking one switches
+    /// and goes back to the controls.
+    private var outputList: some View {
+        VStack(spacing: 4) {
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 3) {
+                    ForEach(outputs.outputs) { output in
+                        let selected = output.id == outputs.currentID
+                        Button {
+                            outputs.select(output)
+                            choosingOutput = false
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: output.symbol)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .frame(width: 18)
+                                Text(output.name)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .lineLimit(1)
+                                Spacer(minLength: 4)
+                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(selected ? Color.white : Theme.tertiary)
+                            }
+                            .padding(.horizontal, 9)
+                            .frame(height: 28)
+                            .background(selected ? Theme.cardStrong : Theme.card, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    Spacer(minLength: 0)
                 }
-                controls(track)
-                PlaybackBar(model: model, track: track)
-                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity)
+            Button {
+                choosingOutput = false
+            } label: {
+                Text("Done")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.secondary)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
+        .transition(.opacity)
     }
 }
 
-/// Progress bar you can click or drag to seek.
+/// Elapsed time, a thick bar you can drag to seek, and time remaining.
 struct PlaybackBar: View {
     @ObservedObject var model: NowPlayingModel
     let track: Track
@@ -395,14 +399,16 @@ struct PlaybackBar: View {
             let live = duration > 0 ? min(1, max(0, position / duration)) : 0
             let fraction = dragFraction ?? live
 
-            VStack(spacing: 4) {
+            HStack(spacing: 10) {
+                Text(Self.clock(fraction * duration))
+                    .frame(minWidth: 30, alignment: .leading)
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.white.opacity(0.15))
-                        Capsule().fill(Color.white.opacity(0.9))
+                        Capsule().fill(Color.white.opacity(dragFraction == nil ? 0.75 : 0.95))
                             .frame(width: max(0, proxy.size.width * fraction))
                     }
-                    .frame(height: 5)
+                    .frame(height: dragFraction == nil ? 7 : 9)
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
                     .gesture(
@@ -418,17 +424,14 @@ struct PlaybackBar: View {
                                 dragFraction = nil
                             }
                     )
+                    .animation(.snappy(duration: 0.15), value: dragFraction == nil)
                 }
-                .frame(height: 12)
-
-                HStack {
-                    Text(Self.clock(fraction * duration))
-                    Spacer()
-                    Text(duration > 0 ? Self.clock(duration) : "–:––")
-                }
-                .font(.system(size: 10, weight: .medium).monospacedDigit())
-                .foregroundStyle(Theme.tertiary)
+                .frame(height: 14)
+                Text(duration > 0 ? "−" + Self.clock(duration - fraction * duration) : "–:––")
+                    .frame(minWidth: 34, alignment: .trailing)
             }
+            .font(.system(size: 11, weight: .medium).monospacedDigit())
+            .foregroundStyle(Theme.secondary)
         }
     }
 

@@ -21,6 +21,7 @@ final class AppModel {
     let power = PowerModel()
     let levels = LevelsModel()
     let clipboard = ClipboardModel()
+    let audioOutputs = AudioOutputModel()
     let hookServer = HookServer()
 
     weak var controller: NotchController?
@@ -98,7 +99,10 @@ final class AppModel {
         levels.isShowing = { [weak self] kind in
             self?.notch.toast?.id == AppModel.levelPeekID(kind)
         }
-        if !smokeTest { levels.start() }
+        if !smokeTest {
+            levels.start()
+            audioOutputs.start()
+        }
 
         // Clipboard history: watched only while the setting is on, and forgotten
         // when it's turned off.
@@ -163,6 +167,7 @@ final class AppModel {
         levels.stop()
         shelf.stop()
         clipboard.stop()
+        audioOutputs.stop()
         hookServer.stop()
     }
 

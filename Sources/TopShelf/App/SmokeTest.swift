@@ -188,6 +188,11 @@ final class SmokeTest {
             rate: 1,
             isPlaying: true
         )
+        model.audioOutputs.loadSample([
+            AudioOutput(id: 1, name: "MacBook Pro Speakers", kind: .builtIn),
+            AudioOutput(id: 2, name: "AirPods Pro", kind: .bluetooth),
+            AudioOutput(id: 3, name: "Living Room", kind: .airPlay),
+        ], current: 1)
         // Sample cover art, colorful enough to show the glow and colored bars.
         model.nowPlaying.artwork = NSImage(size: NSSize(width: 300, height: 300), flipped: false) { rect in
             NSGradient(colors: [.systemPink, .systemOrange])?.draw(in: rect, angle: 45)
