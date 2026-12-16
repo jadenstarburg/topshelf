@@ -231,12 +231,25 @@ final class CalendarModel: NSObject, ObservableObject {
         let haystacks = [event.url?.absoluteString, event.location, event.notes].compactMap { $0 }
         for text in haystacks {
             let range = NSRange(text.startIndex..., in: text)
-            if let match = meetingPattern?.firstMatch(in: text, options: [], range: range),
-               let found = Range(match.range, in: text),
-               let url = URL(string: String(text[found])) {
-                return url
+            for match in meetingPattern?.matches(in: text, options: [], range: range) ?? [] {
+                if let found = Range(match.range, in: text),
+                   let url = URL(string: String(text[found])),
+                   isMeetingLink(url) {
+                    return url
+                }
             }
         }
         return nil
+    }
+
+    /// The link's real address must be the meeting service itself. Anyone can
+    /// send you an invite, and "https://bad.example/zoom.us/j/1" contains
+    /// "zoom.us/j/" too; without this it would get a genuine-looking Join button.
+    static func isMeetingLink(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              url.user == nil, url.password == nil,
+              let host = url.host?.lowercased() else { return false }
+        let services = ["zoom.us", "meet.google.com", "teams.microsoft.com", "teams.live.com", "webex.com", "whereby.com", "around.co"]
+        return services.contains { host == $0 || host.hasSuffix("." + $0) }
     }
 }

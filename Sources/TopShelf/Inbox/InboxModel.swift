@@ -422,8 +422,8 @@ final class InboxModel: NSObject, ObservableObject {
 
     /// macOS only applies a new Full Disk Access grant to a fresh launch.
     func relaunch() {
-        let path = Bundle.main.bundleURL.path.replacingOccurrences(of: "'", with: "'\\''")
-        Shell.run("/bin/sh", ["-c", "sleep 0.8; /usr/bin/open '\(path)'"])
+        // The path goes in as an argument ($1), never pasted into the command.
+        Shell.run("/bin/sh", ["-c", "sleep 0.8; /usr/bin/open \"$1\"", "sh", Bundle.main.bundleURL.path])
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
             NSApp.terminate(nil)
         }
