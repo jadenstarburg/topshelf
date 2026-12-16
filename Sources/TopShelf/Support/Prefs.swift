@@ -25,6 +25,10 @@ final class Prefs: ObservableObject {
     @Published var approveFromNotch: Bool { didSet { defaults.set(approveFromNotch, forKey: "approveFromNotch") } }
     /// How long a permission prompt waits for the notch before falling back to the terminal.
     @Published var permissionHoldSeconds: Double { didSet { defaults.set(permissionHoldSeconds, forKey: "permissionHoldSeconds") } }
+    /// Agent status outside the Agents tab: the notch's ears, the Home strip,
+    /// the tab-bar dot and popping open. Off by default: the owner works with
+    /// agents all day and checks the Agents tab when they choose to.
+    @Published var agentAlerts: Bool { didSet { defaults.set(agentAlerts, forKey: "agentAlerts") } }
     @Published var autoOpenOnAttention: Bool { didSet { defaults.set(autoOpenOnAttention, forKey: "autoOpenOnAttention") } }
     /// Poll `claude agents --json` to find sessions that started before hooks were installed.
     @Published var discoverClaudeSessions: Bool { didSet { defaults.set(discoverClaudeSessions, forKey: "discoverClaudeSessions") } }
@@ -74,6 +78,7 @@ final class Prefs: ObservableObject {
             "approveFromNotch": true,
             "permissionHoldSeconds": 300.0,
             "autoOpenOnAttention": true,
+            "agentAlerts": false,
             "discoverClaudeSessions": true,
             "saveNextToOriginal": true,
             "maxHeightFraction": 0.25,
@@ -97,6 +102,7 @@ final class Prefs: ObservableObject {
         approveFromNotch = store.bool(forKey: "approveFromNotch")
         permissionHoldSeconds = store.double(forKey: "permissionHoldSeconds")
         autoOpenOnAttention = store.bool(forKey: "autoOpenOnAttention")
+        agentAlerts = store.bool(forKey: "agentAlerts")
         discoverClaudeSessions = store.bool(forKey: "discoverClaudeSessions")
         saveNextToOriginal = store.bool(forKey: "saveNextToOriginal")
         hiddenCalendarIDs = store.stringArray(forKey: "hiddenCalendarIDs") ?? []

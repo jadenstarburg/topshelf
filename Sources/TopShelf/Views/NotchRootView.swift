@@ -143,10 +143,11 @@ struct NotchRootView: View {
     @ObservedObject var calendar: CalendarModel
     @ObservedObject var prefs = Prefs.shared
 
-    private var meeting: CalEvent? { prefs.meetingPeeks ? calendar.nextMeeting : nil }
+    private var meeting: MeetingCountdown? { prefs.meetingPeeks ? calendar.nextMeeting : nil }
 
     private var showsEars: Bool {
-        nowPlaying.track?.isPlaying == true || !agents.sessions.isEmpty || timer.isActive || inbox.unreadTotal > 0
+        nowPlaying.track?.isPlaying == true || (prefs.agentAlerts && !agents.sessions.isEmpty)
+            || timer.isActive || inbox.unreadTotal > 0
             || meeting != nil
     }
 
@@ -205,7 +206,7 @@ struct NotchRootView: View {
                         removal: .opacity.animation(.easeIn(duration: 0.08))
                     ))
                 } else {
-                    CollapsedView(state: state, nowPlaying: nowPlaying, agents: agents, timer: model.timer, inbox: inbox, meeting: meeting)
+                    CollapsedView(state: state, nowPlaying: nowPlaying, agents: agents, timer: model.timer, inbox: inbox, meeting: meeting, showAgents: prefs.agentAlerts)
                         .transition(.asymmetric(
                             insertion: .opacity.animation(.easeOut(duration: 0.14).delay(0.12)),
                             removal: .opacity.animation(.easeIn(duration: 0.06))
@@ -369,7 +370,7 @@ struct FloatingTabBar: View {
     }
 
     @ViewBuilder private func dot(for tab: NotchTab) -> some View {
-        if tab == .agents, agents.attentionCount > 0 {
+        if tab == .agents, prefs.agentAlerts, agents.attentionCount > 0 {
             Circle().fill(Theme.attention).frame(width: 6, height: 6).offset(x: -7, y: 4)
         } else if tab == .inbox, inbox.unreadTotal > 0 {
             Circle().fill(Theme.accent).frame(width: 6, height: 6).offset(x: -7, y: 4)
@@ -401,7 +402,9 @@ struct CollapsedView: View {
     @ObservedObject var inbox: InboxModel
     /// A video meeting starting within 15 minutes: it takes both ears, since being
     /// late for it matters more than the song.
-    var meeting: CalEvent?
+    var meeting: MeetingCountdown?
+    /// Settings > Agents > "Agent alerts in the notch". Off: agents never take an ear.
+    var showAgents = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -415,13 +418,13 @@ struct CollapsedView: View {
 
     @ViewBuilder private var leftEar: some View {
         if let meeting {
+            // Orange while it's coming up, green once you're in it.
             Image(systemName: "video.fill")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.attention)
-                .help(meeting.title)
+                .foregroundStyle(meeting.inProgress ? Theme.success : Theme.attention)
         } else if let track = nowPlaying.track, track.isPlaying {
             ArtworkView(image: nowPlaying.artwork, size: max(16, state.notchSize.height - 12), corner: 5)
-        } else if !agents.sessions.isEmpty {
+        } else if showAgents, !agents.sessions.isEmpty {
             Image(systemName: "terminal.fill")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Theme.secondary)
@@ -437,13 +440,13 @@ struct CollapsedView: View {
     }
 
     @ViewBuilder private var rightEar: some View {
-        if agents.attentionCount > 0 {
+        if showAgents, agents.attentionCount > 0 {
             AgentBadge(agents: agents)
         } else if let meeting {
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                Text(CollapsedView.countdown(to: meeting.start, now: context.date))
+                Text(CollapsedView.countdown(to: meeting.target, now: context.date, ending: meeting.inProgress))
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(Theme.attention)
+                    .foregroundStyle(meeting.inProgress ? Theme.success : Theme.attention)
                     .lineLimit(1)
                     .fixedSize()
             }
@@ -464,7 +467,7 @@ struct CollapsedView: View {
                 .foregroundStyle(.white)
                 .frame(minWidth: 16, minHeight: 16)
                 .background(Theme.accent, in: Capsule())
-        } else if !agents.sessions.isEmpty {
+        } else if showAgents, !agents.sessions.isEmpty {
             AgentBadge(agents: agents)
         } else if nowPlaying.track?.isPlaying == true {
             // Bars in the album's color, beside the artwork in the other ear.
@@ -475,12 +478,14 @@ struct CollapsedView: View {
 }
 
 extension CollapsedView {
-    /// Fits an ear: "14m" down to a minute, then "0:45".
-    static func countdown(to start: Date, now: Date) -> String {
-        let left = Int(start.timeIntervalSince(now).rounded(.up))
-        if left <= 0 { return "now" }
+    /// Fits an ear: "1h20" for long meetings, "14m" down to a minute, then "0:45".
+    static func countdown(to target: Date, now: Date, ending: Bool = false) -> String {
+        let left = Int(target.timeIntervalSince(now).rounded(.up))
+        if left <= 0 { return ending ? "0:00" : "now" }
         if left < 60 { return String(format: "0:%02d", left) }
-        return "\((left + 59) / 60)m"
+        let minutes = (left + 59) / 60
+        if minutes > 60 { return String(format: "%dh%02d", minutes / 60, minutes % 60) }
+        return "\(minutes)m"
     }
 }
 

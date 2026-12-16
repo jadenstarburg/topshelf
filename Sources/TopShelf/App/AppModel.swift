@@ -33,12 +33,13 @@ final class AppModel {
 
     /// The collapsed island grows "ears" when there is something worth a glance.
     var showsEars: Bool {
-        nowPlaying.track?.isPlaying == true || !agents.sessions.isEmpty || timer.isActive || inbox.unreadTotal > 0
+        nowPlaying.track?.isPlaying == true || (Prefs.shared.agentAlerts && !agents.sessions.isEmpty)
+            || timer.isActive || inbox.unreadTotal > 0
             || meetingCountdown != nil
     }
 
     /// The event the collapsed notch is counting down to, if the setting is on.
-    var meetingCountdown: CalEvent? {
+    var meetingCountdown: MeetingCountdown? {
         Prefs.shared.meetingPeeks ? calendar.nextMeeting : nil
     }
 
@@ -53,7 +54,7 @@ final class AppModel {
         }
 
         agents.onAttention = { [weak self] _ in
-            guard Prefs.shared.autoOpenOnAttention else { return }
+            guard Prefs.shared.agentAlerts, Prefs.shared.autoOpenOnAttention else { return }
             self?.controller?.peek(tab: .agents, seconds: 8)
         }
         images.requestPeek = { [weak self] in
@@ -357,7 +358,7 @@ final class AppModel {
             }
         } else if dragging {
             // Opened by dragging something onto the notch: the drop targets take over.
-        } else if agents.attentionCount > 0 {
+        } else if Prefs.shared.agentAlerts, agents.attentionCount > 0 {
             notch.tab = .agents
         } else if Date().timeIntervalSince(lastClosed) > 4 {
             // A quick out-and-back keeps your place; otherwise start at Home.

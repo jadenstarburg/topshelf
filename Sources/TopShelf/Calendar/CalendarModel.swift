@@ -2,6 +2,13 @@ import AppKit
 import Combine
 import EventKit
 
+/// A meeting the notch is counting down to: its start, or its end once it's on.
+struct MeetingCountdown: Equatable {
+    let event: CalEvent
+    let inProgress: Bool
+    var target: Date { inProgress ? event.end : event.start }
+}
+
 struct CalEvent: Identifiable, Equatable {
     let id: String
     let title: String
@@ -40,9 +47,10 @@ final class CalendarModel: NSObject, ObservableObject {
     /// How long before an event the collapsed notch starts counting down to it.
     static let countdownLead: TimeInterval = 15 * 60
 
-    /// The next video meeting starting within `countdownLead`, for the countdown
-    /// in the collapsed notch. Kept current by `refreshNextMeeting`.
-    @Published private(set) var nextMeeting: CalEvent?
+    /// What the collapsed notch (or pill) counts down to: the end of the video
+    /// meeting you're in, or else the start of one within `countdownLead`.
+    /// Kept current by `refreshNextMeeting`.
+    @Published private(set) var nextMeeting: MeetingCountdown?
 
     func refreshNextMeeting(now: Date = Date()) {
         let next = CalendarModel.nextMeeting(in: events, at: now)
@@ -51,11 +59,17 @@ final class CalendarModel: NSObject, ObservableObject {
 
     /// Only meetings with a video link count (the owner asked: a run or a
     /// dentist visit doesn't need a countdown). Declined and cancelled meetings
-    /// never do (they're filtered on load).
-    static func nextMeeting(in events: [CalEvent], at now: Date) -> CalEvent? {
-        events
-            .filter { !$0.isAllDay && $0.joinURL != nil && $0.start > now && $0.start <= now.addingTimeInterval(countdownLead) }
+    /// never do (they're filtered on load). A meeting in progress wins over the
+    /// next one; with two overlapping, the one ending first.
+    static func nextMeeting(in events: [CalEvent], at now: Date) -> MeetingCountdown? {
+        let video = events.filter { !$0.isAllDay && $0.joinURL != nil }
+        if let current = video.filter({ $0.start <= now && $0.end > now }).min(by: { $0.end < $1.end }) {
+            return MeetingCountdown(event: current, inProgress: true)
+        }
+        return video
+            .filter { $0.start > now && $0.start <= now.addingTimeInterval(countdownLead) }
             .min { $0.start < $1.start }
+            .map { MeetingCountdown(event: $0, inProgress: false) }
     }
 
     /// The meeting (one with a join link) that should be announced now, if any:

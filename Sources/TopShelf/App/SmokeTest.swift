@@ -170,7 +170,18 @@ final class SmokeTest {
             self.model.notch.hasNotch = false
         }
         after(delay + 14) { self.snapshot("pill") }
-        after(delay + 14.5) {
+        // In a video meeting, with nothing else competing for the ears: the
+        // pill counts down to the meeting's end.
+        after(delay + 14.2) {
+            let now = Date()
+            self.model.calendar.events = [
+                CalEvent(id: "live", title: "Design review", start: now.addingTimeInterval(-20 * 60), end: now.addingTimeInterval(23 * 60), isAllDay: false, color: .systemBlue, location: nil, joinURL: URL(string: "https://zoom.us/j/123"), calendarID: "a"),
+            ]
+            self.model.calendar.refreshNextMeeting()
+            self.model.agents.sessions = []
+        }
+        after(delay + 15.2) { self.snapshot("pill-meeting") }
+        after(delay + 15.6) {
             for session in self.model.agents.sessions {
                 print("SMOKE session \(session.id) status=\(session.status.label) activity=\(session.activity)")
             }

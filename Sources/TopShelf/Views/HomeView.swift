@@ -36,7 +36,7 @@ struct HomeView: View {
     /// On pages without the Agents widget, a strip appears only when a session
     /// needs you or has just finished, so it doesn't cost height the rest of the time.
     private var showsAgentStrip: Bool {
-        guard let page = layout.currentPage, !page.slots.contains(where: { $0.kind == .agents }) else { return false }
+        guard Prefs.shared.agentAlerts, let page = layout.currentPage, !page.slots.contains(where: { $0.kind == .agents }) else { return false }
         return agents.sessions.contains { $0.status.needsAttention || $0.unseen }
     }
 

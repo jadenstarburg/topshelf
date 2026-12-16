@@ -30,7 +30,11 @@ struct SettingsView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         toggle("Approve prompts from the notch", $prefs.approveFromNotch)
-                        toggle("Pop open when an agent needs me", $prefs.autoOpenOnAttention)
+                        toggle("Agent alerts outside the Agents tab", $prefs.agentAlerts)
+                            .help("The notch's ears, the strip on Home, the dot on the Agents tab and popping open. Off: agents only show in the Agents tab and widget.")
+                        if prefs.agentAlerts {
+                            toggle("Pop open when an agent needs me", $prefs.autoOpenOnAttention)
+                        }
                         toggle("Find Claude sessions without hooks", $prefs.discoverClaudeSessions)
                         HStack(spacing: 6) {
                             label("Wait for me")
