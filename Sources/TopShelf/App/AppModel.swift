@@ -99,6 +99,17 @@ final class AppModel {
         }
         if !smokeTest { levels.start() }
 
+        // Shelf: expire old items, and keep the island open while AirDrop is up.
+        shelf.onSharing = { [weak self] active in self?.notch.setLock("airdrop", active) }
+        if !smokeTest {
+            shelf.start()
+            Prefs.shared.$shelfExpiryHours
+                .dropFirst()
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.shelf.sweep() }
+                .store(in: &cancellables)
+        }
+
         power.onEvent = { [weak self] event in self?.peekAtPower(event) }
         // Real hardware only: a CI runner or a charger bumped mid-test shouldn't peek.
         if !smokeTest { power.start() }
@@ -137,6 +148,7 @@ final class AppModel {
         nowPlaying.stop()
         power.stop()
         levels.stop()
+        shelf.stop()
         hookServer.stop()
     }
 

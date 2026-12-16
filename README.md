@@ -19,6 +19,7 @@ A notch dashboard for macOS that you own and can change. Touch the notch with th
 - Switch pages by clicking a page name or swiping sideways with two fingers.
 - Sizes: Small is half height (two smalls stack in one column), Medium is full height, Large is full height and wider.
 - Drag a file onto the notch and it asks where it should go: the Shelf (hold it for later) or the image converter.
+- **Shelf**: AirDrop everything on it from the AirDrop button, or one file from its right-click menu; the island stays open while the AirDrop window is up. Items leave the shelf after a day (Settings > Home: 1 hour to 1 week, or never). Leaving the shelf never touches your own files; the only thing deleted is TopShelf's copy of an image dragged in from a browser, and that goes to the Trash.
 
 ## Install
 

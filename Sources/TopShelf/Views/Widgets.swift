@@ -331,6 +331,8 @@ struct ShelfWidget: View {
                                 .foregroundStyle(Theme.tertiary)
                                 .lineLimit(1)
                             Spacer(minLength: 2)
+                            PillButton(title: "AirDrop", symbol: "dot.radiowaves.up.forward") { shelf.airDrop(shelf.items) }
+                                .help("Send everything on the shelf with AirDrop")
                             PillButton(title: "Clear", action: shelf.clear)
                         }
                     }
@@ -372,18 +374,29 @@ private struct ShelfCell: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 3)
         .contentShape(Rectangle())
-        .help(item.name)
+        .help(ShelfCell.tooltip(item))
         .onDrag { NSItemProvider(contentsOf: item.url) ?? NSItemProvider() }
         .onTapGesture(count: 2) { shelf.open(item) }
         .contextMenu {
             Button("Open") { shelf.open(item) }
             Button("Show in Finder") { shelf.reveal(item) }
+            Button("AirDrop…") { shelf.airDrop([item]) }
             if item.isImage {
                 Button("Convert…") { onConvert(item) }
             }
             Divider()
             Button("Remove from shelf") { shelf.remove(item) }
         }
+    }
+
+    /// The name, and when it leaves the shelf.
+    static func tooltip(_ item: ShelfItem) -> String {
+        let hours = Prefs.shared.shelfExpiryHours
+        guard hours > 0 else { return item.name }
+        let leaves = item.added.addingTimeInterval(TimeInterval(hours) * 3600)
+        let left = leaves.timeIntervalSinceNow
+        let when = left < 3600 ? "within the hour" : "in \(Int(left / 3600)) h"
+        return "\(item.name)\nLeaves the shelf \(when)"
     }
 }
 

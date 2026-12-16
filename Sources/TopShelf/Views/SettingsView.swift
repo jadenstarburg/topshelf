@@ -153,6 +153,20 @@ struct SettingsView: View {
                         toggle("Celsius", $prefs.weatherCelsius)
                     }
                     section("Home") {
+                        HStack(spacing: 6) {
+                            label("Shelf items leave after")
+                            Picker("", selection: $prefs.shelfExpiryHours) {
+                                Text("1 hour").tag(1)
+                                Text("8 hours").tag(8)
+                                Text("1 day").tag(24)
+                                Text("1 week").tag(168)
+                                Text("Never").tag(0)
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .controlSize(.small)
+                            .frame(width: 100)
+                        }
                         PillButton(title: "Reset widgets and pages", symbol: "arrow.counterclockwise", action: layout.resetToDefaults)
                     }
                     section("Calendars") {
