@@ -105,6 +105,14 @@ final class SmokeTest {
                 ]))
                 layout.select(layout.pages.count - 1)
             }),
+            ("home-music", {
+                // Both Now Playing layouts, to show the artwork glow and bars.
+                layout.pages.append(HomePage(name: "Music", slots: [
+                    WidgetSlot(kind: .music, size: .large),
+                    WidgetSlot(kind: .music, size: .medium),
+                ]))
+                layout.select(layout.pages.count - 1)
+            }),
             ("home-clipboard", {
                 layout.pages.append(HomePage(name: "Clip", slots: [
                     WidgetSlot(kind: .clipboard, size: .large),
@@ -180,6 +188,13 @@ final class SmokeTest {
             rate: 1,
             isPlaying: true
         )
+        // Sample cover art, colorful enough to show the glow and colored bars.
+        model.nowPlaying.artwork = NSImage(size: NSSize(width: 300, height: 300), flipped: false) { rect in
+            NSGradient(colors: [.systemPink, .systemOrange])?.draw(in: rect, angle: 45)
+            NSColor.white.withAlphaComponent(0.85).setFill()
+            NSBezierPath(ovalIn: rect.insetBy(dx: 105, dy: 105)).fill()
+            return true
+        }
         // Sample shelf items and a running timer, without touching saved state.
         model.shelf.persists = false
         model.shelf.add(urls: [Bundle.main.bundleURL, Bundle.main.bundleURL.appendingPathComponent("Contents/Info.plist")])

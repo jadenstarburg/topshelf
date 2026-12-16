@@ -32,7 +32,14 @@ struct Track: Equatable {
 /// model falls back to asking Spotify and Music directly over AppleScript.
 final class NowPlayingModel: ObservableObject {
     @Published var track: Track?
-    @Published var artwork: NSImage?
+    @Published var artwork: NSImage? {
+        didSet {
+            guard artwork !== oldValue else { return }
+            artworkColor = artwork.flatMap(ArtworkColor.accent(of:))
+        }
+    }
+    /// One color picked from the artwork, for the glow and equalizer bars.
+    @Published private(set) var artworkColor: NSColor?
     /// "system" (MediaRemote) or "apps" (AppleScript fallback); shown in Settings.
     @Published var source = "starting"
 

@@ -375,10 +375,9 @@ struct CollapsedView: View {
         } else if !agents.sessions.isEmpty {
             AgentBadge(agents: agents)
         } else if nowPlaying.track?.isPlaying == true {
-            Image(systemName: "waveform")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Theme.secondary)
-                .symbolEffect(.variableColor.iterative, options: .repeating)
+            // Bars in the album's color, beside the artwork in the other ear.
+            EqualizerBars(playing: true, color: nowPlaying.artworkColor.map { Color(nsColor: $0) } ?? Theme.secondary)
+                .frame(height: 12)
         }
     }
 }

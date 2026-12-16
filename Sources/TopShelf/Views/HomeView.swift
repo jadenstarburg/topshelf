@@ -271,12 +271,30 @@ struct NowPlayingView: View {
         }
     }
 
+    /// The artwork with a soft glow in its own color, brighter while playing,
+    /// and bars on its corner once it's big enough for them not to look cramped.
     private func artworkButton(_ side: CGFloat) -> some View {
-        Button(action: model.openPlayer) {
+        let playing = model.track?.isPlaying == true
+        let tint = model.artworkColor.map { Color(nsColor: $0) }
+        return Button(action: model.openPlayer) {
             ArtworkView(image: model.artwork, size: side, corner: 12)
+                .overlay(alignment: .bottomTrailing) {
+                    if side >= 56 {
+                        EqualizerBars(playing: playing, color: .white)
+                            .frame(height: 10)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 4)
+                            .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            .padding(5)
+                            .opacity(playing ? 1 : 0)
+                    }
+                }
         }
         .buttonStyle(.plain)
         .help("Open the player")
+        .shadow(color: (tint ?? .clear).opacity(playing ? 0.7 : 0.3), radius: max(8, side * 0.22))
+        .animation(.easeInOut(duration: 0.6), value: playing)
+        .animation(.easeInOut(duration: 0.6), value: model.artworkColor)
     }
 
     private func titles(_ track: Track, alignment: HorizontalAlignment) -> some View {
