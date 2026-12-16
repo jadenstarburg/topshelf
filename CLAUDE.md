@@ -32,11 +32,11 @@ That creates a certificate in the login keychain (`build-app.sh` finds it automa
 
 ## Releases
 
-Every push to `main` runs `.github/workflows/build.yml` on a macOS runner: build, sign, smoke test, publish a rolling `latest` release with `TopShelf.zip` and the screenshots. macOS runner minutes on a private repo are billed at 10x, so don't push speculative commits. The owner has no terminal habit; give them exact steps and the release link, not git instructions.
+Every push to `main` runs `.github/workflows/build.yml` on a macOS runner: build, sign, smoke test, publish a rolling `latest` release with `TopShelf.zip` and the screenshots. The repo is public (since 2026-12-16), so Actions minutes are free, but each push still replaces the release friends download from, so don't push speculative commits. Never commit keys, certificates or personal details: everything pushed is world-readable. The owner has no terminal habit; give them exact steps and the release link, not git instructions.
 
 ## Keeping GitHub in sync (the owner wants this; don't ask each time)
 
-Every change made on the owner's Mac must end up on GitHub. Once a change is built, installed and checked, commit it to `main` without asking; this clone has a post-commit hook (`scripts/git-hooks/post-commit`) that pushes `main` to `origin` in the background. One commit per finished change, not per experiment, since each push runs a billed CI build. After committing, check `.git/auto-push.log` is empty or confirm with `git status -sb` that `main` isn't ahead of `origin`; if the push failed, fix it and push by hand.
+Every change made on the owner's Mac must end up on GitHub. Once a change is built, installed and checked, commit it to `main` without asking; this clone has a post-commit hook (`scripts/git-hooks/post-commit`) that pushes `main` to `origin` in the background. One commit per finished change, not per experiment, since each push rebuilds the public release. After committing, check `.git/auto-push.log` is empty or confirm with `git status -sb` that `main` isn't ahead of `origin`; if the push failed, fix it and push by hand.
 
 In a fresh clone, turn the hook on once:
 
