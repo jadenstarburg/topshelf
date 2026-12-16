@@ -137,10 +137,10 @@ struct NotchRootView: View {
     var body: some View {
         let open = state.isOpen
         let toast = open ? nil : state.toast
-        let size = open ? state.openSize : (toast == nil ? closedSize : NotchMetrics.toastSize(notch: state.notchSize))
+        let size = open ? state.openSize : (toast.map { NotchMetrics.toastSize(notch: state.notchSize, style: $0.style) } ?? closedSize)
         let shape = NotchShape(
             topRadius: open ? NotchMetrics.openTopRadius : NotchMetrics.closedTopRadius,
-            bottomRadius: open ? 24 : (toast == nil ? 10 : 18)
+            bottomRadius: open ? 24 : (toast == nil ? 10 : (toast?.style == .peek ? 14 : 18))
         )
         // On a display without a notch there is nothing to hide behind, so the
         // idle island disappears entirely.
@@ -154,8 +154,14 @@ struct NotchRootView: View {
                     ExpandedView(state: state, agents: agents, layout: model.layout, inbox: inbox, model: model)
                         .transition(.opacity.animation(.easeOut(duration: 0.18).delay(0.1)))
                 } else if let toast {
-                    ToastView(toast: toast, notchHeight: state.notchSize.height)
-                        .transition(.opacity.animation(.easeOut(duration: 0.15).delay(0.08)))
+                    Group {
+                        if toast.style == .peek {
+                            PeekStripView(toast: toast, notchHeight: state.notchSize.height)
+                        } else {
+                            ToastView(toast: toast, notchHeight: state.notchSize.height)
+                        }
+                    }
+                    .transition(.opacity.animation(.easeOut(duration: 0.15).delay(0.08)))
                 } else {
                     CollapsedView(state: state, nowPlaying: nowPlaying, agents: agents, timer: model.timer, inbox: inbox)
                         .transition(.opacity.animation(.easeOut(duration: 0.1)))

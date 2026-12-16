@@ -31,6 +31,8 @@ final class Prefs: ObservableObject {
     @Published var hiddenCalendarIDs: [String] { didSet { defaults.set(hiddenCalendarIDs, forKey: "hiddenCalendarIDs") } }
     /// Flash new notifications and texts in the notch as they arrive.
     @Published var showToasts: Bool { didSet { defaults.set(showToasts, forKey: "showToasts") } }
+    /// Peek out under the notch with each new song.
+    @Published var peekOnTrackChange: Bool { didSet { defaults.set(peekOnTrackChange, forKey: "peekOnTrackChange") } }
     /// Bundle ids whose notifications never flash in the notch (they still list in the Inbox).
     @Published var mutedApps: [String] { didSet { defaults.set(mutedApps, forKey: "mutedApps") } }
     /// Points added to the notch height macOS reports. The physical notch is a
@@ -57,6 +59,7 @@ final class Prefs: ObservableObject {
             "maxHeightFraction": 0.25,
             "notchHeightAdjustment": 2.0,
             "showToasts": true,
+            "peekOnTrackChange": true,
             "weatherCity": "Bella Vista, Arkansas",
             "weatherLatitude": 36.47,
             "weatherLongitude": -94.27,
@@ -73,6 +76,7 @@ final class Prefs: ObservableObject {
         maxHeightFraction = store.double(forKey: "maxHeightFraction")
         notchHeightAdjustment = store.double(forKey: "notchHeightAdjustment")
         showToasts = store.bool(forKey: "showToasts")
+        peekOnTrackChange = store.bool(forKey: "peekOnTrackChange")
         mutedApps = store.stringArray(forKey: "mutedApps") ?? []
         weatherCity = store.string(forKey: "weatherCity") ?? "Bella Vista, Arkansas"
         weatherLatitude = store.double(forKey: "weatherLatitude")

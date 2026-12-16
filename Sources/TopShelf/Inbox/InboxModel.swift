@@ -143,7 +143,7 @@ final class InboxModel: NSObject, ObservableObject {
             }
             onToast?(NotchToast(
                 id: "message-\(raw.message.id)",
-                itemID: itemID(for: conversation),
+                target: .inboxItem(itemID(for: conversation)),
                 title: title,
                 body: raw.message.text,
                 icon: AppDirectory.icon(for: InboxModel.messagesBundleID)
@@ -184,7 +184,7 @@ final class InboxModel: NSObject, ObservableObject {
             if messagesReadable, app == InboxModel.messagesBundleID.lowercased() { continue }
             onToast?(NotchToast(
                 id: "notification-\(notification.id)",
-                itemID: "notification:\(notification.id)",
+                target: .inboxItem("notification:\(notification.id)"),
                 title: notification.title ?? AppDirectory.name(for: notification.appID),
                 body: [notification.title == nil ? nil : notification.subtitle, notification.body].compactMap { $0 }.joined(separator: " — "),
                 icon: AppDirectory.icon(for: notification.appID)

@@ -38,7 +38,7 @@ final class SmokeTest {
         after(delay) {
             self.controller.showToast(NotchToast(
                 id: "sample",
-                itemID: "chat:sample-1",
+                target: .inboxItem("chat:sample-1"),
                 title: "Sam Rivera",
                 body: "Running 10 min late, grab a table if you get there first",
                 icon: AppDirectory.icon(for: InboxModel.messagesBundleID)
@@ -47,6 +47,20 @@ final class SmokeTest {
         delay += 1.2
         after(delay) { self.snapshot("toast") }
         delay += 2.2
+        // The slim peek strip, the way a new song is announced.
+        after(delay) {
+            self.controller.showToast(.peek(
+                id: "sample-peek",
+                title: "Sample Track",
+                detail: "Sample Artist",
+                icon: self.model.nowPlaying.artwork,
+                symbol: "music.note",
+                opens: .widget(.music)
+            ), seconds: 2.5)
+        }
+        delay += 1.2
+        after(delay) { self.snapshot("peek") }
+        delay += 2
 
         let layout = model.layout
         let notch = model.notch

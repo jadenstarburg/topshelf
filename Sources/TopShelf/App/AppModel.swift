@@ -22,6 +22,7 @@ final class AppModel {
 
     weak var controller: NotchController?
     private var lastClosed = Date.distantPast
+    private var startedAt = Date()
     private var cancellables = Set<AnyCancellable>()
 
     /// The collapsed island grows "ears" when there is something worth a glance.
@@ -49,8 +50,20 @@ final class AppModel {
 
         timer.onFinish = { [weak self] in
             guard let self else { return }
-            self.layout.reveal(.timer)
-            self.controller?.peek(tab: .home, seconds: 8)
+            if self.notch.isOpen {
+                // Already looking at the island: just bring the timer into view.
+                self.layout.reveal(.timer)
+                self.notch.tab = .home
+            } else {
+                let minutes = Int((self.timer.duration / 60).rounded())
+                self.controller?.showToast(.peek(
+                    id: "timer-\(Date().timeIntervalSince1970)",
+                    title: "Time's up",
+                    detail: "\(minutes) min timer",
+                    symbol: "timer",
+                    opens: .widget(.timer)
+                ), seconds: 6)
+            }
         }
         weather.start()
         inbox.onToast = { [weak self] toast in
@@ -60,6 +73,16 @@ final class AppModel {
         if !smokeTest { inbox.start() }
 
         nowPlaying.start()
+        startedAt = Date()
+        // A new song peeks out under the notch. Keyed on title and artist, so pausing
+        // and resuming the same song doesn't count; the short wait lets the new
+        // artwork arrive and skips songs you flick straight past.
+        nowPlaying.$track
+            .map { track in track.map { "\($0.title)\u{1F}\($0.artist)" } }
+            .removeDuplicates()
+            .debounce(for: .seconds(0.6), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in self?.peekAtTrack() }
+            .store(in: &cancellables)
         agents.start()
         // The smoke test must not trigger a system permission dialog.
         calendar.start(requestIfNeeded: !smokeTest)
@@ -104,6 +127,22 @@ final class AppModel {
             .store(in: &cancellables)
     }
 
+    private func peekAtTrack() {
+        // Whatever was already playing when TopShelf launched isn't news.
+        guard Prefs.shared.peekOnTrackChange,
+              Date().timeIntervalSince(startedAt) > 5,
+              let track = nowPlaying.track, track.isPlaying, !track.title.isEmpty else { return }
+        let icon = nowPlaying.artwork ?? track.bundleID.flatMap { AppDirectory.icon(for: $0) }
+        controller?.showToast(.peek(
+            id: "track-\(track.title)-\(track.artist)",
+            title: track.title,
+            detail: track.artist,
+            icon: icon,
+            symbol: "music.note",
+            opens: .widget(.music)
+        ), seconds: 3)
+    }
+
     /// Jumps to the Home page that holds the shelf (used after dropping a file on it).
     func showShelf() {
         layout.reveal(.shelf)
@@ -114,9 +153,17 @@ final class AppModel {
     private func chooseTab(dragging: Bool) {
         notch.dragChooser = dragging
         if let toast = notch.toast, !dragging {
-            // Opened by reaching for a notification: go straight to it.
-            inbox.selection = toast.itemID
-            notch.tab = .inbox
+            // Opened by reaching for a toast: go straight to what it was about.
+            switch toast.target {
+            case .inboxItem(let id):
+                inbox.selection = id
+                notch.tab = .inbox
+            case .widget(let kind):
+                layout.reveal(kind)
+                notch.tab = .home
+            case .tab(let tab):
+                notch.tab = tab
+            }
         } else if dragging {
             // Opened by dragging something onto the notch: the drop targets take over.
         } else if agents.attentionCount > 0 {

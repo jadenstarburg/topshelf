@@ -36,25 +36,53 @@ enum NotchMetrics {
     static let panelPadding: CGFloat = 28
     /// Width of each "ear" shown beside the notch while collapsed.
     static let earWidth: CGFloat = 38
-    /// A notification or text flashed just under the notch.
-    static func toastSize(notch: CGSize) -> CGSize {
-        CGSize(width: max(notch.width + 2 * earWidth + 2 * closedTopRadius, 400), height: notch.height + 54)
+    /// A notification or text flashed just under the notch, or the slimmer peek strip.
+    static func toastSize(notch: CGSize, style: NotchToast.Style = .notification) -> CGSize {
+        switch style {
+        case .notification:
+            return CGSize(width: max(notch.width + 2 * earWidth + 2 * closedTopRadius, 400), height: notch.height + 54)
+        case .peek:
+            return CGSize(width: max(notch.width + 2 * earWidth + 2 * closedTopRadius, 360), height: notch.height + 34)
+        }
     }
 
     static let closedTopRadius: CGFloat = 6
     static let openTopRadius: CGFloat = 10
 }
 
+/// Where the island opens when the pointer goes to a toast.
+enum ToastTarget {
+    /// Select this Inbox row.
+    case inboxItem(String)
+    /// Home, on the page that holds this widget.
+    case widget(WidgetKind)
+    case tab(NotchTab)
+}
+
 /// A brief message shown under the notch without opening the island.
 struct NotchToast: Identifiable, Equatable {
+    enum Style {
+        /// A notification or text: icon, title and up to two lines.
+        case notification
+        /// The slim one-line strip for small events (a new song, a timer finishing).
+        case peek
+    }
+
     let id: String
-    /// The Inbox row to select if the pointer goes to the toast.
-    let itemID: String
+    let target: ToastTarget
     let title: String
     let body: String
     let icon: NSImage?
+    /// SF Symbol drawn when there is no icon.
+    var symbol: String? = nil
+    var style: Style = .notification
 
     static func == (lhs: NotchToast, rhs: NotchToast) -> Bool { lhs.id == rhs.id }
+
+    /// A peek strip: one line, `title` in bold then `detail`.
+    static func peek(id: String, title: String, detail: String, icon: NSImage? = nil, symbol: String, opens target: ToastTarget) -> NotchToast {
+        NotchToast(id: id, target: target, title: title, body: detail, icon: icon, symbol: symbol, style: .peek)
+    }
 }
 
 final class NotchState: ObservableObject {
@@ -103,6 +131,8 @@ final class NotchController: NSObject {
     private var lastSwipe = Date.distantPast
     private var dragIdleTicks = 0
     private var toastWork: DispatchWorkItem?
+    /// A peek waiting for the current notification to finish (only the latest is kept).
+    private var queuedPeek: (NotchToast, TimeInterval)?
 
     init(state: NotchState, panel: NotchPanel) {
         self.state = state
@@ -206,9 +236,9 @@ final class NotchController: NSObject {
 
     /// The strip that opens the island when touched: the notch plus any visible ears.
     private var triggerRect: CGRect {
-        if state.toast != nil {
+        if let toast = state.toast {
             // Reaching for a toast opens the island on that item.
-            let size = NotchMetrics.toastSize(notch: state.notchSize)
+            let size = NotchMetrics.toastSize(notch: state.notchSize, style: toast.style)
             return CGRect(
                 x: screenFrame.midX - size.width / 2,
                 y: screenFrame.maxY - size.height,
@@ -340,6 +370,7 @@ final class NotchController: NSObject {
         let dragging = NSEvent.pressedMouseButtons & 1 == 1
         willOpen(dragging)
         toastWork?.cancel()
+        queuedPeek = nil
         state.toast = nil
         state.isOpen = true
         panel.ignoresMouseEvents = false
@@ -370,12 +401,23 @@ final class NotchController: NSObject {
     }
 
     /// Flashes a message under the notch for a few seconds. Does nothing while the island is open.
+    /// A peek never cuts a notification short: it waits and shows once the notification has gone.
     func showToast(_ toast: NotchToast, seconds: TimeInterval = 5) {
         guard !state.isOpen else { return }
+        if toast.style == .peek, let current = state.toast, current.style == .notification {
+            queuedPeek = (toast, seconds)
+            return
+        }
         toastWork?.cancel()
         state.toast = toast
         let work = DispatchWorkItem { [weak self] in
-            self?.state.toast = nil
+            guard let self else { return }
+            self.state.toast = nil
+            if let (next, seconds) = self.queuedPeek {
+                self.queuedPeek = nil
+                // A short gap so the two read as separate messages.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.showToast(next, seconds: seconds) }
+            }
         }
         toastWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
