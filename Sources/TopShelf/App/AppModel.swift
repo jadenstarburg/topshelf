@@ -31,10 +31,12 @@ final class AppModel {
     private var meetingTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
 
-    /// The collapsed island grows "ears" when there is something worth a glance.
+    /// The collapsed island grows "ears" only for live things: music, a running
+    /// timer, a meeting countdown (and agents if that setting is on). Unread
+    /// counts never take an ear; they show on the tab bar's dots instead.
     var showsEars: Bool {
         nowPlaying.track?.isPlaying == true || (Prefs.shared.agentAlerts && !agents.sessions.isEmpty)
-            || timer.isActive || inbox.unreadTotal > 0
+            || timer.isActive
             || meetingCountdown != nil
     }
 

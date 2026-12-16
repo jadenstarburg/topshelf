@@ -147,7 +147,7 @@ struct NotchRootView: View {
 
     private var showsEars: Bool {
         nowPlaying.track?.isPlaying == true || (prefs.agentAlerts && !agents.sessions.isEmpty)
-            || timer.isActive || inbox.unreadTotal > 0
+            || timer.isActive
             || meeting != nil
     }
 
@@ -432,10 +432,6 @@ struct CollapsedView: View {
             Image(systemName: "timer")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Theme.secondary)
-        } else if inbox.unreadTotal > 0 {
-            Image(systemName: "tray.fill")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.secondary)
         }
     }
 
@@ -460,13 +456,6 @@ struct CollapsedView: View {
                 )
                 .frame(width: 14, height: 14)
             }
-        } else if inbox.unreadTotal > 0 {
-            // Unread texts and email (other notifications don't earn a badge here).
-            Text("\(inbox.unreadTotal)")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(minWidth: 16, minHeight: 16)
-                .background(Theme.accent, in: Capsule())
         } else if showAgents, !agents.sessions.isEmpty {
             AgentBadge(agents: agents)
         } else if nowPlaying.track?.isPlaying == true {
