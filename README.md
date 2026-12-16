@@ -112,6 +112,7 @@ Everything is plain Swift and SwiftUI in `Sources/TopShelf`:
 | How agent events map to statuses | `Agents/AgentStore.swift` (`handle`) |
 | Which terminals can be typed into | `Agents/TerminalBridge.swift` |
 | Adding a setting | `Support/Prefs.swift` + `Views/SettingsView.swift` |
+| The app icon | `scripts/make-icon.swift` (shapes and colours) and the fill colour in `scripts/make-icon.sh`; run `./scripts/make-icon.sh` (needs Xcode), then rebuild. `Resources/AppIcon.icon` also opens in Icon Composer |
 | Adding a tab | `NotchTab` in `Notch/NotchController.swift`, then a `case` in `ExpandedView` |
 
 Preview UI changes without clicking around:
