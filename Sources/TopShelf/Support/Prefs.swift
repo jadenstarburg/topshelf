@@ -29,6 +29,9 @@ final class Prefs: ObservableObject {
     /// Poll `claude agents --json` to find sessions that started before hooks were installed.
     @Published var discoverClaudeSessions: Bool { didSet { defaults.set(discoverClaudeSessions, forKey: "discoverClaudeSessions") } }
     @Published var saveNextToOriginal: Bool { didSet { defaults.set(saveNextToOriginal, forKey: "saveNextToOriginal") } }
+    /// Tabs shown in the floating tab bar, by name (see NotchTab). Settings is
+    /// always shown so you can get back here.
+    @Published var tabBarTabs: [String] { didSet { defaults.set(tabBarTabs, forKey: "tabBarTabs") } }
     @Published var hiddenCalendarIDs: [String] { didSet { defaults.set(hiddenCalendarIDs, forKey: "hiddenCalendarIDs") } }
     /// Flash new notifications and texts in the notch as they arrive.
     @Published var showToasts: Bool { didSet { defaults.set(showToasts, forKey: "showToasts") } }
@@ -92,6 +95,7 @@ final class Prefs: ObservableObject {
         discoverClaudeSessions = store.bool(forKey: "discoverClaudeSessions")
         saveNextToOriginal = store.bool(forKey: "saveNextToOriginal")
         hiddenCalendarIDs = store.stringArray(forKey: "hiddenCalendarIDs") ?? []
+        tabBarTabs = store.stringArray(forKey: "tabBarTabs") ?? NotchTab.allCases.map { $0.rawValue }
         maxHeightFraction = store.double(forKey: "maxHeightFraction")
         notchHeightAdjustment = store.double(forKey: "notchHeightAdjustment")
         showToasts = store.bool(forKey: "showToasts")

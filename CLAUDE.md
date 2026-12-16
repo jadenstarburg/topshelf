@@ -76,12 +76,14 @@ Adding a Home widget: a `case` in `WidgetKind`, a view, and a `case` in `WidgetH
 - The panel is click-through while collapsed (`ignoresMouseEvents`). Nothing in the collapsed island or a toast can be clicked; reaching for it opens the island instead. The one exception is a peek with a `ToastButton` (the meeting Join): while the pointer is over that strip the panel takes clicks, and it goes back to click-through as soon as the pointer leaves (`NotchController.pointerMoved`).
 - The panel rarely has keyboard focus, so system controls draw greyed out. Use `IslandToggleStyle`, `PillButton`, `IconButton` rather than stock toggles and buttons.
 - Trackpad gestures (`Notch/NotchGestures.swift`, `NotchController.gesture`) come from a global scroll monitor while collapsed and a local one while open. Close-by-swipe only works over the top strip, because lists below scroll vertically. After a gesture closes or dismisses, hover won't reopen until the pointer leaves the notch.
+- Only one Liquid Glass effect at a time: a second `.glassEffect` next to the island's (or both in a `GlassEffectContainer`) made the island's contents vanish. The tab bar uses `BehindWindowBlur` instead.
 - While typing in a text field, set a lock (`state.setLock`) so the island does not close when the pointer drifts off, and clear it on disappear.
 
 ## Decisions the owner has made (don't re-ask)
 
 - Open island is at most a quarter of the screen height (Settings > Max height).
-- Glass panel with a black cap by the notch; collapsed state stays black.
+- Glass panel with a black cap by the notch; collapsed state stays black. The open island's top corners flare wide into the menu bar (`NotchMetrics.openTopRadius`) and the cap fades slowly into the glass.
+- Tabs live in a floating pill under the open island (`FloatingTabBar`), not in the header; Settings > Tab bar picks which tabs show (Settings itself always shows). The header holds the date badge and Home's pages.
 - Home is pages of widget slots; the agent strip only appears when a session needs attention.
 - Inbox reads the notification and Messages databases with Full Disk Access; the owner turns off system banners per app themselves.
 - Inbox tab is texts and email only; every other notification goes in the Notifications tab. Only Inbox unread counts on the collapsed notch. Email is decided by app (`InboxModel.mailApps`) or a web-mail site named in a browser notification.

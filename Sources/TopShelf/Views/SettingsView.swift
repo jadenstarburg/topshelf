@@ -154,6 +154,14 @@ struct SettingsView: View {
                             .lineLimit(2)
                         toggle("Celsius", $prefs.weatherCelsius)
                     }
+                    section("Tab bar") {
+                        ForEach(NotchTab.allCases.filter { $0 != .settings }, id: \.self) { tab in
+                            toggle(tab.label, tabBinding(tab))
+                        }
+                        Text("Settings always stays, so you can find your way back here.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(Theme.tertiary)
+                    }
                     section("Home") {
                         HStack(spacing: 6) {
                             label("Shelf items leave after")
@@ -230,6 +238,18 @@ struct SettingsView: View {
 
     private func label(_ text: String) -> some View {
         Text(text).font(.system(size: 11)).foregroundStyle(Color.white.opacity(0.85))
+    }
+
+    /// On/off for one tab in the floating bar, keeping the bar's order.
+    private func tabBinding(_ tab: NotchTab) -> Binding<Bool> {
+        Binding(
+            get: { prefs.tabBarTabs.contains(tab.rawValue) },
+            set: { on in
+                var chosen = Set(prefs.tabBarTabs)
+                if on { chosen.insert(tab.rawValue) } else { chosen.remove(tab.rawValue) }
+                prefs.tabBarTabs = NotchTab.allCases.map { $0.rawValue }.filter { chosen.contains($0) }
+            }
+        )
     }
 
     private func toggle(_ title: String, _ binding: Binding<Bool>) -> some View {

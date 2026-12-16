@@ -158,7 +158,7 @@ struct NotchRootView: View {
         let size = open ? state.openSize : (toast.map { NotchMetrics.toastSize(notch: state.notchSize, style: $0.style, wide: $0.button != nil) } ?? closedSize)
         let shape = NotchShape(
             topRadius: open ? NotchMetrics.openTopRadius : NotchMetrics.closedTopRadius,
-            bottomRadius: open ? 24 : (toast == nil ? 10 : (toast?.style == .peek ? 14 : 18)),
+            bottomRadius: open ? NotchMetrics.openBottomRadius : (toast == nil ? 10 : (toast?.style == .peek ? 14 : 18)),
             // The collapsed island keeps tight corners so it covers the real notch.
             smoothing: toast == nil && !open ? 0 : 1
         )
@@ -243,6 +243,16 @@ struct NotchRootView: View {
             .onChange(of: state.isDropTargeted) { _, targeted in
                 if targeted, state.isOpen { state.dragChooser = true }
             }
+
+            // The tabs float in their own glass pill under the open island.
+            if open, !state.dragChooser {
+                FloatingTabBar(state: state, agents: agents, inbox: inbox, prefs: Prefs.shared)
+                    .padding(.top, state.openSize.height + NotchMetrics.tabBarGap)
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .offset(y: -8)).animation(.easeOut(duration: 0.22).delay(0.16)),
+                        removal: .opacity.animation(.easeIn(duration: 0.06))
+                    ))
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(reduceMotion ? IslandMotion.calm : (open ? IslandMotion.open : IslandMotion.close), value: open)
@@ -268,18 +278,24 @@ struct IslandBackground: View {
             }
             shape.fill(Theme.island)
                 .opacity(open ? 0 : 1)
-            // The cap: black behind the tab strip, fading into the glass below.
+            // The cap: black where the island meets the menu bar, melting slowly
+            // into the glass below so there's no visible line between them.
             // Only present while open: it is taller than the collapsed island,
             // and a child that doesn't fit would drag the whole layout upward.
             if open {
                 VStack(spacing: 0) {
-                    Theme.island.frame(height: capHeight + 4)
+                    Theme.island.frame(height: capHeight)
                     LinearGradient(
-                        colors: [Theme.island, Theme.island.opacity(0)],
+                        stops: [
+                            .init(color: Theme.island, location: 0),
+                            .init(color: Theme.island.opacity(0.75), location: 0.3),
+                            .init(color: Theme.island.opacity(0.3), location: 0.7),
+                            .init(color: Theme.island.opacity(0), location: 1),
+                        ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
-                    .frame(height: 18)
+                    .frame(height: 44)
                     Spacer(minLength: 0)
                 }
                 .transition(.opacity)
@@ -289,16 +305,69 @@ struct IslandBackground: View {
 }
 
 /// Liquid Glass on macOS 26 and later; a blurred, tinted panel on older systems.
-struct GlassLayer: View {
-    let shape: NotchShape
+struct GlassLayer<S: Shape>: View {
+    let shape: S
+    var tint: Color = Theme.glassTint
 
     var body: some View {
         if #available(macOS 26.0, *) {
             Color.clear
-                .glassEffect(.regular.tint(Theme.glassTint), in: shape)
+                .glassEffect(.regular.tint(tint), in: shape)
         } else {
             BehindWindowBlur()
-                .overlay(Theme.glassTint)
+                .overlay(tint)
+                .clipShape(shape)
+        }
+    }
+}
+
+/// The tabs, in a glass pill floating under the open island. Which tabs appear
+/// is chosen in Settings > Tab bar.
+struct FloatingTabBar: View {
+    @ObservedObject var state: NotchState
+    @ObservedObject var agents: AgentStore
+    @ObservedObject var inbox: InboxModel
+    @ObservedObject var prefs: Prefs
+
+    private var tabs: [NotchTab] {
+        let chosen = Set(prefs.tabBarTabs)
+        return NotchTab.allCases.filter { chosen.contains($0.rawValue) || $0 == .settings }
+    }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(tabs, id: \.self) { tab in
+                Button {
+                    state.tab = tab
+                } label: {
+                    Image(systemName: tab.symbol)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(state.tab == tab ? Color.white : Theme.secondary)
+                        .frame(width: 38, height: NotchMetrics.tabBarHeight - 8)
+                        .background(state.tab == tab ? Color.white.opacity(0.16) : Color.clear, in: Capsule())
+                        .overlay(alignment: .topTrailing) { dot(for: tab) }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help(tab.label)
+            }
+        }
+        .padding(4)
+        .frame(height: NotchMetrics.tabBarHeight)
+        // Classic blur, not a second Liquid Glass layer: two glass effects side by
+        // side (island and bar) made macOS 26 drop the island's contents.
+        .background(BehindWindowBlur().overlay(Color.black.opacity(0.4)).clipShape(Capsule()))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+        .animation(.snappy(duration: 0.2), value: state.tab)
+    }
+
+    @ViewBuilder private func dot(for tab: NotchTab) -> some View {
+        if tab == .agents, agents.attentionCount > 0 {
+            Circle().fill(Theme.attention).frame(width: 6, height: 6).offset(x: -7, y: 4)
+        } else if tab == .inbox, inbox.unreadTotal > 0 {
+            Circle().fill(Theme.accent).frame(width: 6, height: 6).offset(x: -7, y: 4)
+        } else if tab == .notifications, inbox.unreadNotifications > 0 {
+            Circle().fill(Theme.accent).frame(width: 6, height: 6).offset(x: -7, y: 4)
         }
     }
 }
@@ -447,43 +516,24 @@ struct ExpandedView: View {
             header.frame(height: max(state.notchSize.height, 30))
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .padding(.horizontal, NotchMetrics.openTopRadius + 16)
+        .padding(.horizontal, NotchMetrics.openTopRadius + 12)
         .padding(.bottom, 14)
         .foregroundStyle(.white)
     }
 
+    /// The strip inside the black cap, either side of the notch: the date on the
+    /// left, and Home's pages (or the tab's name) on the right. The tabs
+    /// themselves live in the floating bar under the island.
     private var header: some View {
         HStack(spacing: 2) {
-            ForEach(NotchTab.allCases, id: \.self) { tab in
-                Button {
-                    state.tab = tab
-                } label: {
-                    Image(systemName: tab.symbol)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(state.tab == tab ? Color.white : Theme.tertiary)
-                        .frame(width: 30, height: 24)
-                        .background(state.tab == tab ? Theme.cardStrong : Color.clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .overlay(alignment: .topTrailing) {
-                            if tab == .agents, agents.attentionCount > 0 {
-                                Circle().fill(Theme.attention).frame(width: 6, height: 6).offset(x: -3, y: 3)
-                            } else if tab == .inbox, inbox.unreadTotal > 0 {
-                                Circle().fill(Theme.accent).frame(width: 6, height: 6).offset(x: -3, y: 3)
-                            } else if tab == .notifications, inbox.unreadNotifications > 0 {
-                                Circle().fill(Theme.accent).frame(width: 6, height: 6).offset(x: -3, y: 3)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(tab.label)
-            }
+            DateBadge()
             // Leave the middle free: on a notched Mac that's where the camera housing is.
             Spacer(minLength: state.notchSize.width + 12)
             if state.tab == .home, !state.dragChooser {
                 HomePager(layout: layout)
             } else {
-                Text(Date.now, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day())
-                    .font(.system(size: 11, weight: .medium))
+                Text(state.tab.label)
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
             }
@@ -512,6 +562,25 @@ struct ExpandedView: View {
             ImagesView(model: model.images)
         case .settings:
             SettingsView(prefs: Prefs.shared, calendar: model.calendar, nowPlaying: model.nowPlaying, weather: model.weather, layout: layout, inbox: inbox)
+        }
+    }
+}
+
+/// "WED 16  W51": weekday in red, day, then the week number, like a desk calendar.
+struct DateBadge: View {
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            let date = context.date
+            HStack(spacing: 5) {
+                Text(date.formatted(.dateTime.weekday(.abbreviated)).uppercased())
+                    .foregroundStyle(Theme.danger)
+                Text(date.formatted(.dateTime.day()))
+                    .foregroundStyle(.white)
+                Text("W\(Calendar.current.component(.weekOfYear, from: date))")
+                    .foregroundStyle(Theme.danger.opacity(0.7))
+            }
+            .font(.system(size: 13, weight: .bold))
+            .lineLimit(1)
         }
     }
 }

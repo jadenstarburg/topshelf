@@ -50,7 +50,14 @@ enum NotchMetrics {
     }
 
     static let closedTopRadius: CGFloat = 6
-    static let openTopRadius: CGFloat = 10
+    /// The open island's top corners flare outward into the menu bar, so the
+    /// glass looks poured out of the notch rather than hung under it.
+    static let openTopRadius: CGFloat = 24
+    static let openBottomRadius: CGFloat = 32
+    /// The floating tab bar under the open island, and the gap above it.
+    static let tabBarHeight: CGFloat = 36
+    static let tabBarGap: CGFloat = 10
+    static var tabBarSpace: CGFloat { tabBarHeight + tabBarGap }
 }
 
 /// A button on a peek, e.g. Join on a meeting reminder. A peek with one can be
@@ -256,7 +263,7 @@ final class NotchController: NSObject {
         if state.openSize != openSize { state.openSize = openSize }
 
         let width = openSize.width + 2 * NotchMetrics.panelPadding
-        let height = openSize.height + NotchMetrics.panelPadding
+        let height = openSize.height + NotchMetrics.tabBarSpace + NotchMetrics.panelPadding
         let frame = NSRect(
             x: screen.frame.midX - width / 2,
             y: screen.frame.maxY - height,
@@ -294,9 +301,10 @@ final class NotchController: NSObject {
         let size = state.openSize
         return CGRect(
             x: screenFrame.midX - size.width / 2 - slack,
-            y: screenFrame.maxY - size.height - slack,
+            // Includes the floating tab bar underneath, so reaching for it keeps the island open.
+            y: screenFrame.maxY - size.height - NotchMetrics.tabBarSpace - slack,
             width: size.width + 2 * slack,
-            height: size.height + slack + 40
+            height: size.height + NotchMetrics.tabBarSpace + slack + 40
         )
     }
 
