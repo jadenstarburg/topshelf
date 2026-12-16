@@ -183,6 +183,12 @@ final class AppModel {
                 DispatchQueue.main.async { controller?.reposition() }
             }
             .store(in: &cancellables)
+        Prefs.shared.$showOn
+            .dropFirst()
+            .sink { [weak controller] _ in
+                DispatchQueue.main.async { controller?.reposition() }
+            }
+            .store(in: &cancellables)
         Prefs.shared.$notchHeightAdjustment
             .dropFirst()
             .sink { [weak controller] _ in

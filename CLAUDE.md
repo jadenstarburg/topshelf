@@ -103,4 +103,4 @@ Expect these to break on some macOS update, and check them first when the owner 
 
 ## What has never been verified on real hardware
 
-CI has no notch, no Full Disk Access and no real data, so these were only exercised with sample data or not at all: reading the real notification and Messages databases, sending a text, real Claude Code and Codex hook sessions and typed replies, background removal, swipe paging, the drag-and-drop chooser, the timer sound, and how the glass looks over a wallpaper. Treat the owner's first report on any of these as new information, not as user error.
+CI has no notch, no Full Disk Access and no real data, so these were only exercised with sample data or not at all: reading the real notification and Messages databases, sending a text, real Claude Code and Codex hook sessions and typed replies, background removal, swipe paging, the drag-and-drop chooser, the timer sound, how the glass looks over a wallpaper, and the island following the pointer or active window onto an external display (Settings > Show on). Treat the owner's first report on any of these as new information, not as user error.

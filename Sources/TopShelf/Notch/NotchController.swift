@@ -230,10 +230,32 @@ final class NotchController: NSObject {
         reposition()
     }
 
+    /// The display the island should be on right now, per Settings > Show on.
+    private func targetScreen() -> NSScreen? {
+        let fallback = NSScreen.main ?? NSScreen.screens.first
+        switch Prefs.shared.showOn {
+        case "pointer":
+            let pointer = NSEvent.mouseLocation
+            // The top row of pixels sits at maxY, which `contains` leaves out.
+            return NSScreen.screens.first { $0.frame.insetBy(dx: 0, dy: -1).contains(pointer) } ?? fallback
+        case "active":
+            return fallback
+        default:
+            return NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? fallback
+        }
+    }
+
+    /// Moves the island to another display when Show on says so. Only while
+    /// it's at rest: never mid-open or mid-notification.
+    private func followScreen() {
+        guard Prefs.shared.showOn != "notch", !state.isOpen, state.toast == nil,
+              let screen = targetScreen(), screen.frame != screenFrame else { return }
+        reposition()
+    }
+
     /// Finds the notch (or fakes one on displays without it) and parks the panel there.
     func reposition() {
-        let notched = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 })
-        guard let screen = notched ?? NSScreen.main ?? NSScreen.screens.first else { return }
+        guard let screen = targetScreen() else { return }
         screenFrame = screen.frame
 
         let inset = screen.safeAreaInsets.top
@@ -311,6 +333,7 @@ final class NotchController: NSObject {
     // MARK: - Hover state machine
 
     @objc private func tick() {
+        if Prefs.shared.showOn == "active" { followScreen() }
         pointerMoved()
         // A drag that ended without a drop: put the normal content back.
         if state.dragChooser {
@@ -393,6 +416,11 @@ final class NotchController: NSObject {
 
     private func pointerMoved() {
         let pointer = NSEvent.mouseLocation
+        // Crossing to another display: bring the island along before the
+        // pointer reaches the top of it.
+        if Prefs.shared.showOn == "pointer", !screenFrame.insetBy(dx: 0, dy: -1).contains(pointer) {
+            followScreen()
+        }
         intent.record(pointer, at: ProcessInfo.processInfo.systemUptime)
         if state.isOpen {
             if openRect.contains(pointer) {

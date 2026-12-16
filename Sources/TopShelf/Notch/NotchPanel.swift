@@ -46,6 +46,9 @@ struct NotchShape: Shape {
     /// eases into the bend the way Apple's "continuous" corners do instead of
     /// turning abruptly. Animates with the rest of the shape.
     var smoothing: CGFloat = 0
+    /// On a display without a notch the resting island floats in the menu bar
+    /// as a pill, a few points clear of the top edge, instead of hanging from it.
+    var pill = false
 
     var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
         get { AnimatablePair(topRadius, AnimatablePair(bottomRadius, smoothing)) }
@@ -57,6 +60,12 @@ struct NotchShape: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
+        if pill {
+            let top = min(topRadius, rect.width / 4)
+            let body = CGRect(x: rect.minX + top, y: rect.minY + 3, width: rect.width - 2 * top, height: max(0, rect.height - 6))
+            // Capped so a large island shrinking into the pill stays a rounded box.
+            return Path(roundedRect: body, cornerRadius: min(body.height / 2, 16), style: .continuous)
+        }
         let top = min(topRadius, rect.width / 4, rect.height / 2)
         // How far along each edge the bottom curve starts, and how far from the
         // corner its control points sit. At smoothing 0 this is exactly the

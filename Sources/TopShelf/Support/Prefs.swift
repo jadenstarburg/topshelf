@@ -54,6 +54,10 @@ final class Prefs: ObservableObject {
     /// Points added to the notch height macOS reports. The physical notch is a
     /// touch taller than the reported value, so the default covers the difference.
     @Published var notchHeightAdjustment: Double { didSet { defaults.set(notchHeightAdjustment, forKey: "notchHeightAdjustment") } }
+    /// Which display the island lives on: "notch" (the built-in one, or the
+    /// main display when the lid is shut), "pointer" (whichever display the
+    /// pointer is on) or "active" (the display with the focused window).
+    @Published var showOn: String { didSet { defaults.set(showOn, forKey: "showOn") } }
     /// How far down the screen the open island may reach (0.25 = a quarter).
     @Published var maxHeightFraction: Double { didSet { defaults.set(maxHeightFraction, forKey: "maxHeightFraction") } }
     /// Weather location (set from Settings by typing a city) and units.
@@ -74,6 +78,7 @@ final class Prefs: ObservableObject {
             "saveNextToOriginal": true,
             "maxHeightFraction": 0.25,
             "notchHeightAdjustment": 2.0,
+            "showOn": "notch",
             "showToasts": true,
             "peekOnTrackChange": true,
             "powerAlerts": true,
@@ -98,6 +103,7 @@ final class Prefs: ObservableObject {
         tabBarTabs = store.stringArray(forKey: "tabBarTabs") ?? NotchTab.allCases.map { $0.rawValue }
         maxHeightFraction = store.double(forKey: "maxHeightFraction")
         notchHeightAdjustment = store.double(forKey: "notchHeightAdjustment")
+        showOn = store.string(forKey: "showOn") ?? "notch"
         showToasts = store.bool(forKey: "showToasts")
         peekOnTrackChange = store.bool(forKey: "peekOnTrackChange")
         powerAlerts = store.bool(forKey: "powerAlerts")

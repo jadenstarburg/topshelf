@@ -99,6 +99,19 @@ struct SettingsView: View {
                             .controlSize(.small)
                             .frame(width: 130)
                         }
+                        HStack {
+                            label("Show on")
+                            Picker("", selection: $prefs.showOn) {
+                                Text("Built-in display").tag("notch")
+                                Text("Display with the pointer").tag("pointer")
+                                Text("Display in use").tag("active")
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .controlSize(.small)
+                            .frame(width: 170)
+                        }
+                        .help("On a display without a notch the island rests as a small pill in the menu bar, shown while something is playing or running")
                         HStack(spacing: 4) {
                             label("Notch height")
                             IconButton(symbol: "minus", size: 9, tint: Theme.secondary, help: "Shorter") {

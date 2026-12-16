@@ -163,7 +163,14 @@ final class SmokeTest {
         after(delay + 10) { self.snapshot("notch-collapsed") }
         after(delay + 10.2) { self.controller.peek(tab: .home, seconds: 120) }
         after(delay + 12.2) { self.snapshot("notch-open") }
-        after(delay + 13) {
+        // A display without a notch: the resting island becomes a pill.
+        after(delay + 12.4) {
+            self.controller.close()
+            self.panel.contentView?.additionalSafeAreaInsets = NSEdgeInsets()
+            self.model.notch.hasNotch = false
+        }
+        after(delay + 14) { self.snapshot("pill") }
+        after(delay + 14.5) {
             for session in self.model.agents.sessions {
                 print("SMOKE session \(session.id) status=\(session.status.label) activity=\(session.activity)")
             }

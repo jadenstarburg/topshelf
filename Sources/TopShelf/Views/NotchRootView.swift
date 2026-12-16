@@ -160,7 +160,8 @@ struct NotchRootView: View {
             topRadius: open ? NotchMetrics.openTopRadius : NotchMetrics.closedTopRadius,
             bottomRadius: open ? NotchMetrics.openBottomRadius : (toast == nil ? 10 : (toast?.style == .peek ? 14 : 18)),
             // The collapsed island keeps tight corners so it covers the real notch.
-            smoothing: toast == nil && !open ? 0 : 1
+            smoothing: toast == nil && !open ? 0 : 1,
+            pill: !state.hasNotch && !open && toast == nil
         )
         // On a display without a notch there is nothing to hide behind, so the
         // idle island disappears entirely.
