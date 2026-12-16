@@ -58,7 +58,8 @@ final class TimerModel: NSObject, ObservableObject {
     }
 
     func setMinutes(_ minutes: Int) {
-        duration = TimeInterval(min(max(minutes, 1), 180) * 60)
+        // Up to twelve hours: the ruler goes as far as you drag it.
+        duration = TimeInterval(min(max(minutes, 1), 720) * 60)
         if phase == .finished { phase = .idle }
     }
 
@@ -100,6 +101,9 @@ final class TimerModel: NSObject, ObservableObject {
 
     static func clock(_ seconds: TimeInterval) -> String {
         let total = Int(seconds.rounded(.up))
+        if total >= 3600 {
+            return String(format: "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
+        }
         return String(format: "%d:%02d", total / 60, total % 60)
     }
 }

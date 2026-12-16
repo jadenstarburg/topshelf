@@ -51,7 +51,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .inbox: return [.medium, .large, .small]
         case .reminders: return [.medium, .large, .small]
         case .duet: return [.medium, .large, .small]
-        case .timer: return [.medium, .small]
+        case .timer: return [.medium, .large, .small]
         case .weather: return [.medium, .small, .large]
         case .shelf: return [.medium, .large, .small]
         case .clipboard: return [.medium, .large, .small]

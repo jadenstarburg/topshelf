@@ -72,90 +72,156 @@ struct TimerRing: View {
     }
 }
 
+/// The timer: a big orange readout, a ruler of minutes you drag sideways to set
+/// the length (each tick a minute, a label every five), and a Start pill. While
+/// it runs the ruler slides back toward zero under the centre marker. The gear
+/// swaps the ruler for quick presets.
 struct TimerWidget: View {
     @ObservedObject var timer: TimerModel
     let size: WidgetSize
     @Environment(\.widgetHeight) private var height
+    @State private var showPresets = false
+
+    static let orange = Color(nsColor: .systemOrange)
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { context in
             let remaining = timer.remaining(at: context.date)
-            let progress = timer.progress(at: context.date)
             let done = timer.phase == .finished
-            if size == .small {
-                HStack(spacing: 12) {
-                    TimerRing(progress: progress, lineWidth: 5, tint: done ? Theme.success : Theme.accent)
-                        .frame(width: 46, height: 46)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(done ? "Done" : TimerModel.clock(remaining))
-                            .font(.system(size: 20, weight: .semibold).monospacedDigit())
-                        buttons
-                    }
+            let readout = Text(done ? "Done" : TimerModel.clock(timer.phase == .idle ? timer.duration : remaining))
+                .monospacedDigit()
+                .foregroundStyle(done ? Theme.success : TimerWidget.orange)
+                .contentTransition(.numericText(countsDown: true))
+            if size == .small || height < 110 {
+                HStack(spacing: 10) {
+                    readout.font(.system(size: 24, weight: .semibold))
                     Spacer(minLength: 0)
+                    buttons
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                // The ring takes whatever height the presets and buttons leave over.
-                let ring = max(48, min(112, height - 66))
-                VStack(spacing: 7) {
-                    ZStack {
-                        TimerRing(progress: progress, lineWidth: ring < 80 ? 5 : 7, tint: done ? Theme.success : Theme.accent)
-                        VStack(spacing: 0) {
-                            Text(done ? "Done" : TimerModel.clock(remaining))
-                                .font(.system(size: ring < 80 ? 15 : 22, weight: .semibold).monospacedDigit())
-                            if ring >= 90 {
-                                Text(caption)
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(Theme.tertiary)
-                            }
-                        }
+                VStack(spacing: 8) {
+                    readout
+                        .font(.system(size: size == .medium ? 30 : 38, weight: .semibold))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if showPresets && timer.phase == .idle {
+                        presets.frame(height: 40)
+                    } else {
+                        MinuteRuler(
+                            minutes: timer.phase == .idle ? timer.duration / 60 : remaining / 60,
+                            editable: timer.phase == .idle,
+                            onChange: { timer.setMinutes($0) }
+                        )
+                        .frame(height: 40)
                     }
-                    .frame(width: ring, height: ring)
-                    if timer.phase == .idle {
-                        HStack(spacing: 4) {
-                            ForEach(TimerModel.presets, id: \.self) { minutes in
-                                let selected = Int(timer.duration) == minutes * 60
-                                PillButton(
-                                    title: "\(minutes)",
-                                    tint: selected ? Theme.accent : Theme.cardStrong
-                                ) {
-                                    timer.setMinutes(minutes)
-                                }
-                            }
-                        }
-                    }
-                    buttons
                     Spacer(minLength: 0)
+                    buttons
                 }
-                .frame(maxWidth: .infinity)
             }
         }
     }
 
-    private var caption: String {
-        switch timer.phase {
-        case .idle: return "minutes"
-        case .running: return "remaining"
-        case .paused: return "paused"
-        case .finished: return "nice work"
+    private var presets: some View {
+        HStack(spacing: 4) {
+            ForEach(TimerModel.presets, id: \.self) { minutes in
+                let selected = Int(timer.duration) == minutes * 60
+                PillButton(title: "\(minutes)m", tint: selected ? TimerWidget.orange.opacity(0.85) : Theme.cardStrong) {
+                    timer.setMinutes(minutes)
+                    showPresets = false
+                }
+            }
         }
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder private var buttons: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 6) {
             switch timer.phase {
             case .idle:
-                PillButton(title: "Start", symbol: "play.fill", tint: Theme.accent, action: timer.start)
+                startPill("Start Timer", action: timer.start)
             case .running:
-                PillButton(title: "Pause", symbol: "pause.fill", action: timer.pause)
-                IconButton(symbol: "arrow.counterclockwise", size: 11, tint: Theme.secondary, help: "Reset", action: timer.reset)
+                startPill("Pause", action: timer.pause)
+                IconButton(symbol: "arrow.counterclockwise", size: 12, tint: Theme.secondary, help: "Reset", action: timer.reset)
             case .paused:
-                PillButton(title: "Resume", symbol: "play.fill", tint: Theme.accent, action: timer.resume)
-                IconButton(symbol: "arrow.counterclockwise", size: 11, tint: Theme.secondary, help: "Reset", action: timer.reset)
+                startPill("Resume", action: timer.resume)
+                IconButton(symbol: "arrow.counterclockwise", size: 12, tint: Theme.secondary, help: "Reset", action: timer.reset)
             case .finished:
-                PillButton(title: "Again", symbol: "arrow.counterclockwise", action: timer.reset)
+                startPill("Again", action: timer.reset)
+            }
+            if timer.phase == .idle, size != .small, height >= 110 {
+                IconButton(symbol: "gearshape.fill", size: 13, tint: showPresets ? TimerWidget.orange : Theme.secondary, help: "Presets") {
+                    showPresets.toggle()
+                }
             }
         }
+    }
+
+    private func startPill(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 28)
+                .background(TimerWidget.orange, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// A horizontal ruler of minutes. The value under the orange centre line is the
+/// timer's length; drag left for more, right for less, a tick per minute.
+struct MinuteRuler: View {
+    let minutes: Double
+    let editable: Bool
+    let onChange: (Int) -> Void
+    @State private var dragStart: Double?
+
+    private let spacing: CGFloat = 7
+
+    var body: some View {
+        Canvas { context, size in
+            let centre = size.width / 2
+            let first = Int((minutes - Double(centre / spacing)).rounded(.down)) - 1
+            let last = Int((minutes + Double(centre / spacing)).rounded(.up)) + 1
+            for minute in max(0, first)...max(0, last) {
+                let x = centre + CGFloat(Double(minute) - minutes) * spacing
+                let major = minute % 5 == 0
+                let tick = Path(CGRect(x: x - 0.5, y: size.height - (major ? 16 : 9), width: 1, height: major ? 16 : 9))
+                context.fill(tick, with: .color(.white.opacity(major ? 0.7 : 0.3)))
+                if major {
+                    context.draw(
+                        Text("\(minute)").font(.system(size: 9, weight: .medium).monospacedDigit()).foregroundColor(Theme.tertiary),
+                        at: CGPoint(x: x, y: 6)
+                    )
+                }
+            }
+            let marker = Path(roundedRect: CGRect(x: centre - 1, y: 12, width: 2, height: size.height - 12), cornerRadius: 1)
+            context.fill(marker, with: .color(TimerWidget.orange))
+        }
+        // Fade the ends so the ruler reads as a dial turning under the marker.
+        .mask(LinearGradient(stops: [
+            .init(color: .clear, location: 0), .init(color: .black, location: 0.2),
+            .init(color: .black, location: 0.8), .init(color: .clear, location: 1),
+        ], startPoint: .leading, endPoint: .trailing))
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 1)
+                .onChanged { value in
+                    guard editable else { return }
+                    let start = dragStart ?? minutes
+                    if dragStart == nil { dragStart = start }
+                    let picked = Int((start - Double(value.translation.width / spacing)).rounded())
+                    if picked != Int(minutes.rounded()), picked >= 1 {
+                        onChange(picked)
+                        // A light tick on the trackpad for each minute.
+                        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                    }
+                }
+                .onEnded { _ in dragStart = nil }
+        )
+        .help(editable ? "Drag to set the length" : "")
     }
 }
 
