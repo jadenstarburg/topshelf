@@ -157,7 +157,7 @@ struct SettingsView: View {
                     }
                     section("Weather") {
                         HStack(spacing: 6) {
-                            TextField(prefs.weatherCity, text: $cityDraft)
+                            TextField(prefs.weatherCity.isEmpty ? "City" : prefs.weatherCity, text: $cityDraft)
                                 .textFieldStyle(.plain)
                                 .font(.system(size: 11))
                                 .padding(.horizontal, 8)
@@ -166,7 +166,7 @@ struct SettingsView: View {
                                 .onSubmit(setCity)
                             PillButton(title: "Set", action: setCity)
                         }
-                        Text(cityNote ?? "Showing \(prefs.weatherCity). Type a city, e.g. \"Austin, TX\".")
+                        Text(cityNote ?? (prefs.weatherCity.isEmpty ? "Type your city, e.g. \"Austin, TX\"." : "Showing \(prefs.weatherCity). Type a city, e.g. \"Austin, TX\"."))
                             .font(.system(size: 10))
                             .foregroundStyle(Theme.tertiary)
                             .lineLimit(2)

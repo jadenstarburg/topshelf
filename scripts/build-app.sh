@@ -95,6 +95,8 @@ cp "$BIN/TopShelf" "$APP/Contents/MacOS/TopShelf"
 cp "$BIN/topshelf-hook" "$APP/Contents/Helpers/topshelf-hook"
 cp -R "$FRAMEWORK" "$APP/Contents/Frameworks/"
 cp "$ADAPTER_SRC/bin/mediaremote-adapter.pl" "$APP/Contents/Resources/mediaremote-adapter.pl"
+# Its BSD 3-Clause license asks that the notice travel with every copy of the app.
+cp "$ADAPTER_SRC/LICENSE" "$APP/Contents/Resources/MediaRemoteAdapter-LICENSE.txt"
 cp "$ADAPTER_SRC/LICENSE" "$APP/Contents/Resources/MediaRemoteAdapter-LICENSE.txt"
 
 echo "==> Signing ($SIGN_IDENTITY)"

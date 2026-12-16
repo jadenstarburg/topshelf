@@ -301,12 +301,12 @@ struct WeatherWidget: View {
                 Image(systemName: "cloud.sun")
                     .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
-                Text(weather.error ?? "Loading weather…")
+                Text(prefs.weatherCity.isEmpty ? "Type your city in Settings > Weather" : (weather.error ?? "Loading weather…"))
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.secondary)
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
-                if weather.error != nil {
+                if weather.error != nil, !prefs.weatherCity.isEmpty {
                     PillButton(title: "Retry", action: weather.refresh)
                 }
             }

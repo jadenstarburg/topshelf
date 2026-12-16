@@ -41,6 +41,6 @@
     <key>NSContactsUsageDescription</key>
     <string>TopShelf shows names instead of phone numbers for your text messages.</string>
     <key>NSHumanReadableCopyright</key>
-    <string>Built for Jaden. Includes MediaRemote Adapter (BSD 3-Clause).</string>
+    <string>MIT License. Includes MediaRemote Adapter (BSD 3-Clause).</string>
 </dict>
 </plist>

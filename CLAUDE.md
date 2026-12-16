@@ -62,6 +62,8 @@ Adding a Home widget: a `case` in `WidgetKind`, a view, and a `case` in `WidgetH
 
 ## Code conventions that matter here
 
+- The repo is meant to be shareable (MIT, `LICENSE`). Keep the owner's personal details (town, names, accounts, paths) out of code and defaults; their own values live in their Mac's preferences.
+
 - Swift 5 language mode on purpose. No `async`/`await`, no `@MainActor` annotations on our own types; hop threads with `DispatchQueue`. This sidesteps strict-concurrency errors.
 - Never mutate a captured local `var` inside a dispatched closure; use `Box` (in `Support/Shell.swift`).
 - Timer and NotificationCenter targets must be `NSObject` subclasses.

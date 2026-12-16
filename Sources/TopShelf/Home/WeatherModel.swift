@@ -51,6 +51,8 @@ final class WeatherModel: NSObject, ObservableObject {
     @objc func refresh() {
         guard !loading else { return }
         let prefs = Prefs.shared
+        // Nothing to look up until a city is set (Settings > Weather).
+        guard !prefs.weatherCity.isEmpty else { return }
         var components = URLComponents(string: "https://api.open-meteo.com/v1/forecast")
         components?.queryItems = [
             URLQueryItem(name: "latitude", value: String(prefs.weatherLatitude)),

@@ -255,7 +255,7 @@ final class SmokeTest {
         print("SMOKE reminder-parse title=\(parsed.title) due=\(parsed.due.map { "\($0)" } ?? "nil") hasTime=\(parsed.hasTime)")
 
         model.clipboard.loadSample([
-            (.text("https://github.com/jadenstarburg/topshelf/releases"), Date().addingTimeInterval(-40)),
+            (.text("https://example.com/topshelf/releases"), Date().addingTimeInterval(-40)),
             (.text("Running 10 min late, grab a table if you get there first"), Date().addingTimeInterval(-300)),
             (.files([Bundle.main.bundleURL]), Date().addingTimeInterval(-900)),
             (.image(NSApp.applicationIconImage), Date().addingTimeInterval(-1800)),

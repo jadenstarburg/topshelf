@@ -33,7 +33,7 @@ Requires macOS 14 or later.
 
 1. Open the repo's **Releases** page and download `TopShelf.zip` from **TopShelf (latest build)**. Every push to `main` replaces it.
 2. Unzip it and move `TopShelf.app` to `/Applications`.
-3. The build isn't notarized, so clear the download flag once, then open it:
+3. The build isn't from the App Store or a registered Apple developer, so macOS blocks it the first time. Open it once, then go to **System Settings > Privacy & Security**, scroll down, click **Open Anyway** and confirm. Or, from Terminal, clear the download flag and open it:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/TopShelf.app
@@ -42,6 +42,8 @@ xattr -dr com.apple.quarantine /Applications/TopShelf.app
 ```bash
 open /Applications/TopShelf.app
 ```
+
+4. Type your city in **Settings > Weather** for the weather widget. Everything else (layout, tabs, permissions) is per Mac; nothing is shared between computers or people.
 
 ### Working on it with Claude Code on your Mac
 
@@ -138,3 +140,9 @@ That loads sample data, saves a PNG of every tab into `./smoke/`, and exits.
 - **System-wide now playing** relies on [MediaRemote Adapter](https://github.com/ungive/mediaremote-adapter) (BSD 3-Clause), because Apple restricts that data to its own processes. If a macOS update breaks it, TopShelf falls back to talking to Spotify and Music directly, and bumping `ADAPTER_COMMIT` in `scripts/build-app.sh` usually restores full coverage.
 - **Weather** comes from [Open-Meteo](https://open-meteo.com), which needs no account. The only thing sent is the latitude and longitude of the city you set in Settings.
 - **Uninstall**: click Remove for each hook in Settings, quit, delete the app, then `rm -rf ~/.topshelf`.
+
+## License
+
+TopShelf is under the MIT License (see `LICENSE`).
+
+It bundles [MediaRemote Adapter](https://github.com/ungive/mediaremote-adapter) by Jonas van den Berg and contributors for system-wide now playing, under the BSD 3-Clause License. Its notice ships inside the app at `Contents/Resources/MediaRemoteAdapter-LICENSE.txt`.

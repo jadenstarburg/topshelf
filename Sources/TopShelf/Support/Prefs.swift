@@ -95,9 +95,10 @@ final class Prefs: ObservableObject {
             "shelfExpiryHours": 24,
             "clipboardHistory": true,
             "trackpadGestures": true,
-            "weatherCity": "Bella Vista, Arkansas",
-            "weatherLatitude": 36.47,
-            "weatherLongitude": -94.27,
+            // No default place: each person types their own city in Settings.
+            "weatherCity": "",
+            "weatherLatitude": 0.0,
+            "weatherLongitude": 0.0,
             "weatherCelsius": false,
         ])
         hoverDelay = store.double(forKey: "hoverDelay")
@@ -123,7 +124,7 @@ final class Prefs: ObservableObject {
         clipboardHistory = store.bool(forKey: "clipboardHistory")
         trackpadGestures = store.bool(forKey: "trackpadGestures")
         mutedApps = store.stringArray(forKey: "mutedApps") ?? []
-        weatherCity = store.string(forKey: "weatherCity") ?? "Bella Vista, Arkansas"
+        weatherCity = store.string(forKey: "weatherCity") ?? ""
         weatherLatitude = store.double(forKey: "weatherLatitude")
         weatherLongitude = store.double(forKey: "weatherLongitude")
         weatherCelsius = store.bool(forKey: "weatherCelsius")
