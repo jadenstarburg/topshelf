@@ -579,3 +579,135 @@ struct RemindersWidget: View {
         updateLock()
     }
 }
+
+// MARK: - Clipboard
+
+/// The last things you copied. Click one to put it back on the clipboard.
+struct ClipboardWidget: View {
+    @ObservedObject var clipboard: ClipboardModel
+    @ObservedObject var prefs: Prefs
+    let size: WidgetSize
+
+    var body: some View {
+        if !prefs.clipboardHistory {
+            message("doc.on.clipboard", "Clipboard history is off in Settings")
+        } else if clipboard.access == .needsPermission {
+            VStack(spacing: 6) {
+                Image(systemName: "doc.on.clipboard")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(Theme.tertiary)
+                if size != .small {
+                    Text("Set TopShelf to Always Allow under Paste from Other Apps")
+                        .font(.system(size: 10))
+                        .foregroundStyle(Theme.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                PillButton(title: "Allow…", tint: Theme.accent, action: clipboard.requestAccess)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if clipboard.access == .denied {
+            VStack(spacing: 6) {
+                message("hand.raised", "Clipboard access is set to Deny")
+                PillButton(title: "Privacy Settings…", action: clipboard.openPrivacySettings)
+            }
+        } else if clipboard.items.isEmpty {
+            message("doc.on.clipboard", "Copy something and it shows up here")
+        } else {
+            VStack(spacing: 4) {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 2) {
+                        ForEach(clipboard.items) { item in
+                            ClipRow(item: item, copied: clipboard.justCopied == item.id)
+                                .onTapGesture { clipboard.copy(item) }
+                                .contextMenu {
+                                    Button("Copy") { clipboard.copy(item) }
+                                    Button("Remove") { clipboard.remove(item) }
+                                }
+                        }
+                    }
+                }
+                if size != .small {
+                    HStack {
+                        Text("Click to copy · memory only")
+                            .font(.system(size: 9))
+                            .foregroundStyle(Theme.tertiary)
+                            .lineLimit(1)
+                        Spacer(minLength: 2)
+                        PillButton(title: "Clear", action: clipboard.clear)
+                    }
+                }
+            }
+        }
+    }
+
+    private func message(_ symbol: String, _ text: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(Theme.tertiary)
+            Text(text)
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct ClipRow: View {
+    let item: ClipItem
+    let copied: Bool
+
+    var body: some View {
+        HStack(spacing: 7) {
+            leading
+                .frame(width: 22, height: 22)
+            Text(item.preview)
+                .font(.system(size: 11))
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 4)
+            if copied {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(Theme.success)
+            } else {
+                Text(InboxRow.shortTime(item.date))
+                    .font(.system(size: 9))
+                    .foregroundStyle(Theme.tertiary)
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .background(copied ? Theme.cardStrong : Color.clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .contentShape(Rectangle())
+        .help(ClipRow.tooltip(item))
+    }
+
+    @ViewBuilder private var leading: some View {
+        switch item.content {
+        case .image(let image):
+            Image(nsImage: image)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        case .files(let urls):
+            Image(nsImage: NSWorkspace.shared.icon(forFile: urls[0].path))
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+        case .text(let text):
+            Image(systemName: URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines))?.scheme?.hasPrefix("http") == true ? "link" : "text.alignleft")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Theme.secondary)
+        }
+    }
+
+    /// The first few lines, so a long snippet can be checked before copying.
+    static func tooltip(_ item: ClipItem) -> String {
+        switch item.content {
+        case .text(let text): return String(text.prefix(400))
+        case .files(let urls): return urls.map { $0.path }.joined(separator: "\n")
+        case .image: return item.preview
+        }
+    }
+}

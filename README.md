@@ -2,7 +2,7 @@
 
 A notch dashboard for macOS that you own and can change. Touch the notch with the pointer and it opens; move away and it closes.
 
-- **Home widgets**: pages of widgets you arrange yourself. Ships with Now Playing, Calendar, Reminders, Agents, Inbox, Timer, Weather and a file Shelf.
+- **Home widgets**: pages of widgets you arrange yourself. Ships with Now Playing, Calendar, Reminders, Agents, Inbox, Timer, Weather, a file Shelf and Clipboard history.
 - **Reminders**: your open reminders from the Reminders app, soonest first. Click the circle to check one off; type in the box to add one, and a date in the text ("call the vet tomorrow at 3pm") becomes the due date.
 - **Now playing** from any app (Spotify, Music, browser tabs, podcasts), with artwork, scrubbing and transport controls.
 - **Calendar**: what's next today, a countdown, and a Join button for Zoom / Meet / Teams links. Five minutes before a meeting with a link, a reminder peeks out under the notch with its own Join button, clickable right there; click anywhere else on it to open the island on your calendar.
@@ -19,6 +19,7 @@ A notch dashboard for macOS that you own and can change. Touch the notch with th
 - Switch pages by clicking a page name or swiping sideways with two fingers.
 - Sizes: Small is half height (two smalls stack in one column), Medium is full height, Large is full height and wider.
 - Drag a file onto the notch and it asks where it should go: the Shelf (hold it for later) or the image converter.
+- **Clipboard**: the last 20 things you copied (text, links, images, files); click one to put it back on the clipboard. Kept in memory only, so quitting TopShelf forgets it, and anything a password manager marks as a password is never kept. macOS asks before an app reads the clipboard, so click **Allow…** on the widget once and set TopShelf to **Always Allow** in System Settings > Privacy & Security > Paste from Other Apps; until then it records nothing. Settings > General turns it off.
 - **Shelf**: AirDrop everything on it from the AirDrop button, or one file from its right-click menu; the island stays open while the AirDrop window is up. Items leave the shelf after a day (Settings > Home: 1 hour to 1 week, or never). Leaving the shelf never touches your own files; the only thing deleted is TopShelf's copy of an image dragged in from a browser, and that goes to the Trash.
 
 ## Install

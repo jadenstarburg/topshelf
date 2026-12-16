@@ -6,7 +6,7 @@ import Foundation
 ///   2. draw it in `WidgetHost.content` (Views/HomeView.swift).
 /// It then appears in the "Add widget" menu automatically.
 enum WidgetKind: String, Codable, CaseIterable, Identifiable {
-    case music, calendar, agents, inbox, duet, reminders, timer, weather, shelf
+    case music, calendar, agents, inbox, duet, reminders, timer, weather, shelf, clipboard
 
     var id: String { rawValue }
 
@@ -21,6 +21,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .timer: return "Timer"
         case .weather: return "Weather"
         case .shelf: return "Shelf"
+        case .clipboard: return "Clipboard"
         }
     }
 
@@ -35,6 +36,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .timer: return "timer"
         case .weather: return "cloud.sun.fill"
         case .shelf: return "tray.full.fill"
+        case .clipboard: return "doc.on.clipboard"
         }
     }
 
@@ -50,6 +52,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .timer: return [.medium, .small]
         case .weather: return [.medium, .small, .large]
         case .shelf: return [.medium, .large, .small]
+        case .clipboard: return [.medium, .large, .small]
         }
     }
 }
@@ -130,6 +133,7 @@ final class HomeLayout: ObservableObject {
             pages = HomeLayout.defaultPages
         }
         introduce(.reminders)
+        introduce(.clipboard)
     }
 
     /// Places a widget that didn't exist when your layout was saved, once.

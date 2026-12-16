@@ -20,6 +20,7 @@ final class AppModel {
     let reminders = RemindersModel()
     let power = PowerModel()
     let levels = LevelsModel()
+    let clipboard = ClipboardModel()
     let hookServer = HookServer()
 
     weak var controller: NotchController?
@@ -99,6 +100,18 @@ final class AppModel {
         }
         if !smokeTest { levels.start() }
 
+        // Clipboard history: watched only while the setting is on, and forgotten
+        // when it's turned off.
+        if !smokeTest {
+            Prefs.shared.$clipboardHistory
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] on in
+                    guard let self else { return }
+                    if on { self.clipboard.start() } else { self.clipboard.stop(); self.clipboard.clear() }
+                }
+                .store(in: &cancellables)
+        }
+
         // Shelf: expire old items, and keep the island open while AirDrop is up.
         shelf.onSharing = { [weak self] active in self?.notch.setLock("airdrop", active) }
         if !smokeTest {
@@ -149,6 +162,7 @@ final class AppModel {
         power.stop()
         levels.stop()
         shelf.stop()
+        clipboard.stop()
         hookServer.stop()
     }
 

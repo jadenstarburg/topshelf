@@ -118,6 +118,7 @@ struct SettingsView: View {
                         toggle("Charger and low-battery alerts", $prefs.powerAlerts)
                         toggle("Meeting reminders with Join", $prefs.meetingPeeks)
                         toggle("Volume and brightness bar", $prefs.levelPeeks)
+                        toggle("Clipboard history (memory only)", $prefs.clipboardHistory)
                         HStack(spacing: 6) {
                             label("Hover delay")
                             Slider(value: $prefs.hoverDelay, in: 0...0.5)

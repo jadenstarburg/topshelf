@@ -105,6 +105,13 @@ final class SmokeTest {
                 ]))
                 layout.select(layout.pages.count - 1)
             }),
+            ("home-clipboard", {
+                layout.pages.append(HomePage(name: "Clip", slots: [
+                    WidgetSlot(kind: .clipboard, size: .large),
+                    WidgetSlot(kind: .clipboard, size: .small),
+                ]))
+                layout.select(layout.pages.count - 1)
+            }),
             ("home-edit", {
                 layout.select(0)
                 layout.editing = true
@@ -189,6 +196,14 @@ final class SmokeTest {
         ])
         let parsed = RemindersModel.parse("call the vet tomorrow at 3pm")
         print("SMOKE reminder-parse title=\(parsed.title) due=\(parsed.due.map { "\($0)" } ?? "nil") hasTime=\(parsed.hasTime)")
+
+        model.clipboard.loadSample([
+            (.text("https://github.com/jadenstarburg/topshelf/releases"), Date().addingTimeInterval(-40)),
+            (.text("Running 10 min late, grab a table if you get there first"), Date().addingTimeInterval(-300)),
+            (.files([Bundle.main.bundleURL]), Date().addingTimeInterval(-900)),
+            (.image(NSApp.applicationIconImage), Date().addingTimeInterval(-1800)),
+            (.text("func sweep(now: Date = Date()) {\n    let hours = Prefs.shared.shelfExpiryHours"), Date().addingTimeInterval(-3600)),
+        ])
 
         let earlier = Date().addingTimeInterval(-900)
         model.inbox.loadSample(

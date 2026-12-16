@@ -32,6 +32,8 @@ final class Prefs: ObservableObject {
     @Published var hiddenCalendarIDs: [String] { didSet { defaults.set(hiddenCalendarIDs, forKey: "hiddenCalendarIDs") } }
     /// Flash new notifications and texts in the notch as they arrive.
     @Published var showToasts: Bool { didSet { defaults.set(showToasts, forKey: "showToasts") } }
+    /// Keep the last 20 things you copied (in memory only) for the Clipboard widget.
+    @Published var clipboardHistory: Bool { didSet { defaults.set(clipboardHistory, forKey: "clipboardHistory") } }
     /// Hours before a Shelf item leaves on its own; 0 keeps items until you remove them.
     @Published var shelfExpiryHours: Int { didSet { defaults.set(shelfExpiryHours, forKey: "shelfExpiryHours") } }
     /// A level bar under the notch when you change the volume or screen brightness.
@@ -73,6 +75,7 @@ final class Prefs: ObservableObject {
             "meetingPeeks": true,
             "levelPeeks": true,
             "shelfExpiryHours": 24,
+            "clipboardHistory": true,
             "weatherCity": "Bella Vista, Arkansas",
             "weatherLatitude": 36.47,
             "weatherLongitude": -94.27,
@@ -94,6 +97,7 @@ final class Prefs: ObservableObject {
         meetingPeeks = store.bool(forKey: "meetingPeeks")
         levelPeeks = store.bool(forKey: "levelPeeks")
         shelfExpiryHours = store.integer(forKey: "shelfExpiryHours")
+        clipboardHistory = store.bool(forKey: "clipboardHistory")
         mutedApps = store.stringArray(forKey: "mutedApps") ?? []
         weatherCity = store.string(forKey: "weatherCity") ?? "Bella Vista, Arkansas"
         weatherLatitude = store.double(forKey: "weatherLatitude")

@@ -50,7 +50,7 @@ git config core.hooksPath scripts/git-hooks
 | --- | --- |
 | `Sources/TopShelf/Notch` | The panel, hover state machine, sizes (`NotchMetrics`), toast and tab definitions |
 | `Sources/TopShelf/Views` | All SwiftUI. `NotchRootView` is the root and holds `Theme`; one file per tab; `Widgets.swift` for Home widgets |
-| `Sources/TopShelf/Home` | Widget layout model (`HomeLayout`, `WidgetKind`) and the timer, weather, shelf, reminders models |
+| `Sources/TopShelf/Home` | Widget layout model (`HomeLayout`, `WidgetKind`) and the timer, weather, shelf, reminders, clipboard models |
 | `Sources/TopShelf/Inbox` | Notification and Messages readers (`Sources.swift`), `InboxModel`, Duet helper |
 | `Sources/TopShelf/Agents` | Hook server, hook installer, session store, terminal typing, cloud sessions |
 | `Sources/TopShelf/Music`, `Calendar`, `Images` | One model each |
@@ -95,6 +95,7 @@ Expect these to break on some macOS update, and check them first when the owner 
 - Notifications: `~/Library/Group Containers/group.com.apple.usernoted/db2/db`.
 - Messages: `~/Library/Messages/chat.db`, including the `attributedBody` typedstream decoder.
 - Typing replies into Terminal / iTerm via AppleScript.
+- Clipboard history needs `NSPasteboard.accessBehavior == .alwaysAllow` (macOS 15.4+ clipboard privacy). Until then `ClipboardModel` only watches `changeCount` and reads nothing, so it never pops the paste alert on its own. The System Settings pane link (`Privacy_Pasteboard`) is a guess.
 - Screen brightness: `DisplayServicesGetBrightness` from the private DisplayServices framework, polled in `System/LevelsModel.swift`. If it disappears, the brightness bar just stops appearing; volume is public CoreAudio and unaffected.
 
 ## What has never been verified on real hardware
