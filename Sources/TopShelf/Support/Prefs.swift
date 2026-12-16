@@ -32,6 +32,8 @@ final class Prefs: ObservableObject {
     @Published var hiddenCalendarIDs: [String] { didSet { defaults.set(hiddenCalendarIDs, forKey: "hiddenCalendarIDs") } }
     /// Flash new notifications and texts in the notch as they arrive.
     @Published var showToasts: Bool { didSet { defaults.set(showToasts, forKey: "showToasts") } }
+    /// Peek when the charger is plugged in or out, and when the battery runs low.
+    @Published var powerAlerts: Bool { didSet { defaults.set(powerAlerts, forKey: "powerAlerts") } }
     /// Peek out under the notch with each new song.
     @Published var peekOnTrackChange: Bool { didSet { defaults.set(peekOnTrackChange, forKey: "peekOnTrackChange") } }
     /// Bundle ids whose notifications never flash in the notch (they still list in the Inbox).
@@ -61,6 +63,7 @@ final class Prefs: ObservableObject {
             "notchHeightAdjustment": 2.0,
             "showToasts": true,
             "peekOnTrackChange": true,
+            "powerAlerts": true,
             "weatherCity": "Bella Vista, Arkansas",
             "weatherLatitude": 36.47,
             "weatherLongitude": -94.27,
@@ -78,6 +81,7 @@ final class Prefs: ObservableObject {
         notchHeightAdjustment = store.double(forKey: "notchHeightAdjustment")
         showToasts = store.bool(forKey: "showToasts")
         peekOnTrackChange = store.bool(forKey: "peekOnTrackChange")
+        powerAlerts = store.bool(forKey: "powerAlerts")
         mutedApps = store.stringArray(forKey: "mutedApps") ?? []
         weatherCity = store.string(forKey: "weatherCity") ?? "Bella Vista, Arkansas"
         weatherLatitude = store.double(forKey: "weatherLatitude")

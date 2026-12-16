@@ -18,6 +18,7 @@ final class AppModel {
     let shelf = ShelfModel()
     let inbox = InboxModel()
     let reminders = RemindersModel()
+    let power = PowerModel()
     let hookServer = HookServer()
 
     weak var controller: NotchController?
@@ -72,6 +73,10 @@ final class AppModel {
         }
         if !smokeTest { inbox.start() }
 
+        power.onEvent = { [weak self] event in self?.peekAtPower(event) }
+        // Real hardware only: a CI runner or a charger bumped mid-test shouldn't peek.
+        if !smokeTest { power.start() }
+
         nowPlaying.start()
         startedAt = Date()
         // A new song peeks out under the notch. Keyed on title and artist, so pausing
@@ -104,6 +109,7 @@ final class AppModel {
 
     func stop() {
         nowPlaying.stop()
+        power.stop()
         hookServer.stop()
     }
 
@@ -141,6 +147,60 @@ final class AppModel {
             symbol: "music.note",
             opens: .widget(.music)
         ), seconds: 3)
+    }
+
+    /// Charger in or out, battery low: a short peek with what you'd want to know.
+    private func peekAtPower(_ event: PowerEvent) {
+        guard Prefs.shared.powerAlerts else { return }
+        controller?.showToast(AppModel.powerPeek(event), seconds: 4)
+    }
+
+    static func powerPeek(_ event: PowerEvent) -> NotchToast {
+        // Theme.success, Theme.attention and Theme.danger, as AppKit colours.
+        let green = NSColor(srgbRed: 0.3, green: 0.85, blue: 0.5, alpha: 1)
+        let orange = NSColor.orange
+        let red = NSColor(srgbRed: 1.0, green: 0.42, blue: 0.4, alpha: 1)
+        switch event {
+        case .pluggedIn(let reading):
+            let watts = reading.adapterWatts.map { " · \($0) W charger" } ?? ""
+            return .peek(
+                id: "power-in-\(Date().timeIntervalSince1970)",
+                // Not charging while plugged in means full, or macOS holding at 80%.
+                title: reading.charging ? "Charging" : "Plugged in",
+                detail: "\(reading.percent)%\(watts)",
+                symbol: "battery.100percent.bolt",
+                tint: green,
+                opens: .tab(.home)
+            )
+        case .unplugged(let reading):
+            return .peek(
+                id: "power-out-\(Date().timeIntervalSince1970)",
+                title: "On battery",
+                detail: ["\(reading.percent)%", PowerModel.timeLeft(reading.minutesToEmpty)].compactMap { $0 }.joined(separator: " · "),
+                symbol: batterySymbol(reading.percent),
+                tint: .white,
+                opens: .tab(.home)
+            )
+        case .low(let reading):
+            return .peek(
+                id: "power-low-\(reading.percent)-\(Date().timeIntervalSince1970)",
+                title: "Battery low",
+                detail: ["\(reading.percent)%", PowerModel.timeLeft(reading.minutesToEmpty)].compactMap { $0 }.joined(separator: " · "),
+                symbol: batterySymbol(reading.percent),
+                tint: reading.percent <= 10 ? red : orange,
+                opens: .tab(.home)
+            )
+        }
+    }
+
+    private static func batterySymbol(_ percent: Int) -> String {
+        switch percent {
+        case 88...: return "battery.100percent"
+        case 63...: return "battery.75percent"
+        case 38...: return "battery.50percent"
+        case 13...: return "battery.25percent"
+        default: return "battery.0percent"
+        }
     }
 
     /// Jumps to the Home page that holds the shelf (used after dropping a file on it).

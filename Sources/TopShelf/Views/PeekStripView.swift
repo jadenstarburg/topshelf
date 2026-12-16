@@ -20,7 +20,7 @@ struct PeekStripView: View {
                     } else {
                         Image(systemName: toast.symbol ?? "sparkles")
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Theme.accent)
+                            .foregroundStyle(toast.tint.map { Color(nsColor: $0) } ?? Theme.accent)
                     }
                 }
                 .frame(width: 20, height: 20)

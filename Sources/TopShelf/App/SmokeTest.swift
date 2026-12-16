@@ -61,6 +61,15 @@ final class SmokeTest {
         delay += 1.2
         after(delay) { self.snapshot("peek") }
         delay += 2
+        // A power peek: tinted symbol, the way plugging in is announced.
+        after(delay) {
+            self.controller.showToast(AppModel.powerPeek(.pluggedIn(PowerReading(
+                hasBattery: true, onAC: true, percent: 67, charging: true, minutesToEmpty: nil, adapterWatts: 96
+            ))), seconds: 2.5)
+        }
+        delay += 1.2
+        after(delay) { self.snapshot("peek-power") }
+        delay += 2
 
         let layout = model.layout
         let notch = model.notch

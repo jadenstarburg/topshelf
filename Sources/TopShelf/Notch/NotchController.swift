@@ -75,13 +75,15 @@ struct NotchToast: Identifiable, Equatable {
     let icon: NSImage?
     /// SF Symbol drawn when there is no icon.
     var symbol: String? = nil
+    /// Colour of that symbol (the accent blue if nil).
+    var tint: NSColor? = nil
     var style: Style = .notification
 
     static func == (lhs: NotchToast, rhs: NotchToast) -> Bool { lhs.id == rhs.id }
 
     /// A peek strip: one line, `title` in bold then `detail`.
-    static func peek(id: String, title: String, detail: String, icon: NSImage? = nil, symbol: String, opens target: ToastTarget) -> NotchToast {
-        NotchToast(id: id, target: target, title: title, body: detail, icon: icon, symbol: symbol, style: .peek)
+    static func peek(id: String, title: String, detail: String, icon: NSImage? = nil, symbol: String, tint: NSColor? = nil, opens target: ToastTarget) -> NotchToast {
+        NotchToast(id: id, target: target, title: title, body: detail, icon: icon, symbol: symbol, tint: tint, style: .peek)
     }
 }
 

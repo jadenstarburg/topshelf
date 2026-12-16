@@ -115,6 +115,7 @@ struct SettingsView: View {
                         .help("Nudge the collapsed island until it covers the real notch exactly")
                         toggle("Haptic tap when it opens", $prefs.hapticOnOpen)
                         toggle("Show each new song under the notch", $prefs.peekOnTrackChange)
+                        toggle("Charger and low-battery alerts", $prefs.powerAlerts)
                         HStack(spacing: 6) {
                             label("Hover delay")
                             Slider(value: $prefs.hoverDelay, in: 0...0.5)

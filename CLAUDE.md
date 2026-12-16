@@ -54,6 +54,7 @@ git config core.hooksPath scripts/git-hooks
 | `Sources/TopShelf/Inbox` | Notification and Messages readers (`Sources.swift`), `InboxModel`, Duet helper |
 | `Sources/TopShelf/Agents` | Hook server, hook installer, session store, terminal typing, cloud sessions |
 | `Sources/TopShelf/Music`, `Calendar`, `Images` | One model each |
+| `Sources/TopShelf/System` | Hardware and system state: `PowerModel` (battery and charger, IOKit) |
 | `Sources/TopShelf/App` | `AppModel` (wires everything), `AppDelegate`, `SmokeTest` |
 | `Sources/topshelf-hook` | Tiny CLI that agent hooks run; forwards to the app over a unix socket |
 
