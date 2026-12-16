@@ -34,6 +34,12 @@ final class AppModel {
     /// The collapsed island grows "ears" when there is something worth a glance.
     var showsEars: Bool {
         nowPlaying.track?.isPlaying == true || !agents.sessions.isEmpty || timer.isActive || inbox.unreadTotal > 0
+            || meetingCountdown != nil
+    }
+
+    /// The event the collapsed notch is counting down to, if the setting is on.
+    var meetingCountdown: CalEvent? {
+        Prefs.shared.meetingPeeks ? calendar.nextMeeting : nil
     }
 
     func start(smokeTest: Bool) {
@@ -78,15 +84,20 @@ final class AppModel {
         }
         if !smokeTest { inbox.start() }
 
-        // Meeting reminders: checked twice a minute and whenever the calendar changes.
-        // Not in the smoke test, which can see a real calendar on the owner's Mac.
+        // Meeting countdown and Join strip: checked every ten seconds and whenever
+        // the calendar changes. Not in the smoke test, which can see a real
+        // calendar on the owner's Mac.
         if !smokeTest {
-            meetingTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
+            meetingTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+                self?.calendar.refreshNextMeeting()
                 self?.peekAtMeeting()
             }
             calendar.$events
                 .receive(on: DispatchQueue.main)
-                .sink { [weak self] _ in self?.peekAtMeeting() }
+                .sink { [weak self] _ in
+                    self?.calendar.refreshNextMeeting()
+                    self?.peekAtMeeting()
+                }
                 .store(in: &cancellables)
         }
 
@@ -213,29 +224,31 @@ final class AppModel {
         ), seconds: 3)
     }
 
-    /// A meeting with a video link starts within five minutes: peek with a Join button.
-    /// If the island is open it's left for later (you can see the calendar anyway),
-    /// and tried again on the next check while the meeting is still upcoming.
+    /// A meeting with a video link starts within two minutes: the Join strip slides
+    /// out and stays until a minute after it starts. If the island is open it's
+    /// left for later (you can see the calendar anyway), and tried again on the
+    /// next check while the meeting is still upcoming.
     private func peekAtMeeting() {
         guard Prefs.shared.meetingPeeks,
               let event = CalendarModel.meetingToAnnounce(in: calendar.events, at: Date(), announced: announcedMeetings),
               let controller else { return }
-        if controller.showToast(AppModel.meetingPeek(event, now: Date()), seconds: 15) {
+        let stay = max(15, event.start.addingTimeInterval(60).timeIntervalSinceNow)
+        if controller.showToast(AppModel.meetingPeek(event, now: Date()), seconds: stay) {
             announcedMeetings.insert(CalendarModel.announcementKey(event))
         }
     }
 
     static func meetingPeek(_ event: CalEvent, now: Date) -> NotchToast {
-        let minutes = Int((event.start.timeIntervalSince(now) / 60).rounded(.up))
-        let when = minutes > 0 ? "in \(minutes) min" : "starting now"
+        // The strip counts down live to the start (see PeekStripView).
         let service = event.joinURL.flatMap { CalendarModel.serviceName(for: $0) }
         return .peek(
             id: "meeting-\(CalendarModel.announcementKey(event))",
             title: event.title,
-            detail: [when, service].compactMap { $0 }.joined(separator: " · "),
+            detail: service ?? "",
             symbol: "video.fill",
             button: event.joinURL.map { ToastButton(title: "Join", symbol: "video.fill", url: $0) },
-            opens: .widget(.calendar)
+            opens: .widget(.calendar),
+            countdown: event.start
         )
     }
 

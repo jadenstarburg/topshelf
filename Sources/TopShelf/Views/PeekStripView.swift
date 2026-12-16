@@ -41,6 +41,15 @@ struct PeekStripView: View {
                         .font(.system(size: 12, weight: .semibold))
                         .lineLimit(1)
                         .layoutPriority(1)
+                    if let start = toast.countdown {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            Text(PeekStripView.countdown(to: start, now: context.date))
+                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(Theme.attention)
+                                .lineLimit(1)
+                                .fixedSize()
+                        }
+                    }
                     if !toast.body.isEmpty {
                         Text(toast.body)
                             .font(.system(size: 12))
@@ -64,6 +73,14 @@ struct PeekStripView: View {
         .onTapGesture {
             if toast.button != nil { openIsland() }
         }
+    }
+}
+
+extension PeekStripView {
+    /// "in 1:45", then "now" once it has started.
+    static func countdown(to start: Date, now: Date) -> String {
+        let left = Int(start.timeIntervalSince(now).rounded(.up))
+        return left > 0 ? String(format: "in %d:%02d", left / 60, left % 60) : "now"
     }
 }
 

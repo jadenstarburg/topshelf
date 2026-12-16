@@ -267,6 +267,7 @@ final class SmokeTest {
             CalEvent(id: "2", title: "Planning review", start: now.addingTimeInterval(95 * 60), end: now.addingTimeInterval(155 * 60), isAllDay: false, color: .systemOrange, location: "Room 2", joinURL: nil, calendarID: "a"),
             CalEvent(id: "3", title: "Long run", start: now.addingTimeInterval(4 * 3600), end: now.addingTimeInterval(5 * 3600), isAllDay: false, color: .systemGreen, location: nil, joinURL: nil, calendarID: "b"),
         ]
+        model.calendar.refreshNextMeeting()
     }
 
     /// Renders the panel's own contents to a PNG (no screen-recording permission needed).

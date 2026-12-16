@@ -35,8 +35,27 @@ final class CalendarModel: NSObject, ObservableObject {
     private var timer: Timer?
     private var cancellable: AnyCancellable?
 
-    /// How long before a meeting with a video link its reminder peeks out.
-    static let meetingLead: TimeInterval = 5 * 60
+    /// How long before a meeting with a video link its Join strip slides out.
+    static let meetingLead: TimeInterval = 2 * 60
+    /// How long before an event the collapsed notch starts counting down to it.
+    static let countdownLead: TimeInterval = 15 * 60
+
+    /// The next timed event starting within `countdownLead`, for the countdown
+    /// in the collapsed notch. Kept current by `refreshNextMeeting`.
+    @Published private(set) var nextMeeting: CalEvent?
+
+    func refreshNextMeeting(now: Date = Date()) {
+        let next = CalendarModel.nextMeeting(in: events, at: now)
+        if next != nextMeeting { nextMeeting = next }
+    }
+
+    /// Any timed event counts, with or without a video link; all-day events,
+    /// declined meetings and cancelled ones never do (they're filtered on load).
+    static func nextMeeting(in events: [CalEvent], at now: Date) -> CalEvent? {
+        events
+            .filter { !$0.isAllDay && $0.start > now && $0.start <= now.addingTimeInterval(countdownLead) }
+            .min { $0.start < $1.start }
+    }
 
     /// The meeting (one with a join link) that should be announced now, if any:
     /// from `meetingLead` before it starts until a minute after, and not already

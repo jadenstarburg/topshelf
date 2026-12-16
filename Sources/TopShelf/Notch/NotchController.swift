@@ -99,14 +99,16 @@ struct NotchToast: Identifiable, Equatable {
     var button: ToastButton? = nil
     /// 0...1: draw a level bar (volume, brightness) instead of the detail text.
     var level: Double? = nil
+    /// Show a live "in 1:45" counting down to this time before the detail.
+    var countdown: Date? = nil
 
     /// Same message, same toast. The level counts too, so a volume bar that keeps
     /// its id still redraws as the level moves.
     static func == (lhs: NotchToast, rhs: NotchToast) -> Bool { lhs.id == rhs.id && lhs.level == rhs.level }
 
     /// A peek strip: one line, `title` in bold then `detail`.
-    static func peek(id: String, title: String, detail: String, icon: NSImage? = nil, symbol: String, tint: NSColor? = nil, button: ToastButton? = nil, opens target: ToastTarget) -> NotchToast {
-        NotchToast(id: id, target: target, title: title, body: detail, icon: icon, symbol: symbol, tint: tint, style: .peek, button: button)
+    static func peek(id: String, title: String, detail: String, icon: NSImage? = nil, symbol: String, tint: NSColor? = nil, button: ToastButton? = nil, opens target: ToastTarget, countdown: Date? = nil) -> NotchToast {
+        NotchToast(id: id, target: target, title: title, body: detail, icon: icon, symbol: symbol, tint: tint, style: .peek, button: button, countdown: countdown)
     }
 }
 
@@ -159,6 +161,8 @@ final class NotchController: NSObject {
     private var toastWork: DispatchWorkItem?
     /// A peek waiting for the current notification to finish (only the latest is kept).
     private var queuedPeek: (NotchToast, TimeInterval)?
+    /// When the toast on screen is due to go away.
+    private var toastEndsAt = Date.distantPast
     private var gestures = NotchGestureTracker()
     /// After a gesture closes the island or dismisses a peek, the pointer is
     /// still sitting on the notch; don't reopen until it has moved away once.
@@ -548,6 +552,11 @@ final class NotchController: NSObject {
             queuedPeek = (toast, seconds)
             return true
         }
+        // A notification arriving over a Join strip shows first, then the strip
+        // comes back for whatever time it had left.
+        if toast.style == .notification, let current = state.toast, current.button != nil, current.id != toast.id {
+            queuedPeek = (current, max(5, toastEndsAt.timeIntervalSinceNow))
+        }
         toastWork?.cancel()
         state.toast = toast
         scheduleToastEnd(after: seconds)
@@ -555,6 +564,7 @@ final class NotchController: NSObject {
     }
 
     private func scheduleToastEnd(after seconds: TimeInterval) {
+        toastEndsAt = Date().addingTimeInterval(seconds)
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             // Don't pull a clickable peek out from under the pointer.

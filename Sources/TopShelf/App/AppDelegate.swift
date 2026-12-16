@@ -27,7 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             agents: model.agents,
             timer: model.timer,
             inbox: model.inbox,
-            model: model
+            model: model,
+            calendar: model.calendar
         )
         let hosting = FirstMouseHostingView(rootView: root)
         hosting.sizingOptions = []

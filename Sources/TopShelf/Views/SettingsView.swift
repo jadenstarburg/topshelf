@@ -129,7 +129,7 @@ struct SettingsView: View {
                         toggle("Haptic tap when it opens", $prefs.hapticOnOpen)
                         toggle("Show each new song under the notch", $prefs.peekOnTrackChange)
                         toggle("Charger and low-battery alerts", $prefs.powerAlerts)
-                        toggle("Meeting reminders with Join", $prefs.meetingPeeks)
+                        toggle("Meeting countdown and Join", $prefs.meetingPeeks)
                         toggle("Volume and brightness bar", $prefs.levelPeeks)
                         toggle("Clipboard history (memory only)", $prefs.clipboardHistory)
                         toggle("Swipe down to open, up to close", $prefs.trackpadGestures)

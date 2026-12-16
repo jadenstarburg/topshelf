@@ -122,8 +122,8 @@ final class HomeLayout: ObservableObject {
     static var defaultPages: [HomePage] {
         [
             HomePage(name: "Now", slots: [
-                WidgetSlot(kind: .music, size: .large),
-                WidgetSlot(kind: .calendar, size: .large),
+                WidgetSlot(kind: .music, size: .medium),
+                WidgetSlot(kind: .agenda, size: .wide),
                 WidgetSlot(kind: .agents, size: .medium),
             ]),
             HomePage(name: "Tools", slots: [
