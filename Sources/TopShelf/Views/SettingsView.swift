@@ -124,6 +124,7 @@ struct SettingsView: View {
                                 .font(.system(size: 10).monospacedDigit())
                                 .foregroundStyle(Theme.tertiary)
                         }
+                        .help("How long the pointer rests on the notch before it opens. Sweeping past on the way to the menu bar never opens it, unless this is Instant.")
                         HStack(spacing: 6) {
                             label("Music source")
                             Text(nowPlaying.source == "system" ? "Everything (system-wide)" : "Spotify and Music only")

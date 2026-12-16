@@ -124,6 +124,7 @@ final class NotchController: NSObject {
     private var timer: Timer?
     private var screenFrame = CGRect.zero
     private var peekUntil = Date.distantPast
+    private var intent = HoverIntent()
     /// Smoke tests pin the open height so screenshots match a real laptop screen.
     var openHeightOverride: CGFloat?
     private var swipeDistance: CGFloat = 0
@@ -312,6 +313,7 @@ final class NotchController: NSObject {
 
     private func pointerMoved() {
         let pointer = NSEvent.mouseLocation
+        intent.record(pointer, at: ProcessInfo.processInfo.systemUptime)
         if state.isOpen {
             if openRect.contains(pointer) {
                 closeWork?.cancel()
@@ -321,28 +323,37 @@ final class NotchController: NSObject {
             } else {
                 scheduleClose()
             }
-        } else if triggerRect.contains(pointer) {
-            scheduleOpen()
         } else {
-            openWork?.cancel()
-            openWork = nil
+            considerOpening(at: pointer)
         }
     }
 
-    private func scheduleOpen() {
-        let delay = Prefs.shared.hoverDelay
-        if delay < 0.02 {
+    /// While closed: open when the pointer has settled on the notch (see HoverIntent).
+    private func considerOpening(at pointer: CGPoint) {
+        let inside = triggerRect.contains(pointer)
+        let dwell = Prefs.shared.hoverDelay
+        // Dragging a file in needs the drop targets at once, and "Instant" in
+        // Settings means exactly that: skip the intent check.
+        if inside, dwell < 0.02 || NSEvent.pressedMouseButtons & 1 == 1 {
             open()
             return
         }
-        guard openWork == nil else { return }
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.openWork = nil
-            if self.triggerRect.contains(NSEvent.mouseLocation) { self.open() }
+        openWork?.cancel()
+        openWork = nil
+        switch intent.evaluate(inside: inside, pointer: pointer, at: ProcessInfo.processInfo.systemUptime, dwell: dwell) {
+        case .open:
+            open()
+        case .wait(let seconds):
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, !self.state.isOpen else { return }
+                self.openWork = nil
+                self.considerOpening(at: NSEvent.mouseLocation)
+            }
+            openWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+        case .idle:
+            break
         }
-        openWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func scheduleClose() {
@@ -366,6 +377,7 @@ final class NotchController: NSObject {
     func open() {
         openWork?.cancel()
         openWork = nil
+        intent.reset()
         guard !state.isOpen else { return }
         let dragging = NSEvent.pressedMouseButtons & 1 == 1
         willOpen(dragging)

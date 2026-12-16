@@ -17,7 +17,8 @@ final class Prefs: ObservableObject {
     static let shared = Prefs()
     private let defaults = UserDefaults.standard
 
-    /// Seconds the pointer must rest on the notch before it opens (0 = instant).
+    /// Seconds the pointer must rest on the notch before it opens. Quick passes on the
+    /// way to the menu bar are ignored (Notch/HoverIntent.swift); 0 = instant, no check.
     @Published var hoverDelay: Double { didSet { defaults.set(hoverDelay, forKey: "hoverDelay") } }
     @Published var hapticOnOpen: Bool { didSet { defaults.set(hapticOnOpen, forKey: "hapticOnOpen") } }
     /// Hold permission prompts so they can be answered from the notch.
@@ -49,7 +50,7 @@ final class Prefs: ObservableObject {
     private init() {
         let store = UserDefaults.standard
         store.register(defaults: [
-            "hoverDelay": 0.0,
+            "hoverDelay": 0.08,
             "hapticOnOpen": true,
             "approveFromNotch": true,
             "permissionHoldSeconds": 300.0,
