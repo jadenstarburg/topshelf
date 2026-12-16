@@ -113,8 +113,26 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content>, SafeAr
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
+/// How the island moves. Opening is a touch springy, so the island overshoots and
+/// settles like something soft; closing is quicker and doesn't bounce. With
+/// Reduce Motion on (System Settings > Accessibility) everything uses `calm`.
+enum IslandMotion {
+    static let open = Animation.spring(response: 0.42, dampingFraction: 0.74)
+    static let close = Animation.spring(response: 0.3, dampingFraction: 0.92)
+    static let calm = Animation.spring(response: 0.34, dampingFraction: 1)
+}
+
+/// Squash and stretch, applied to the whole island (scaled from the top edge so it
+/// stays attached to the notch). Only a scale: the island's layout frame never
+/// changes, so nothing inside it can be pushed around.
+struct IslandStretch {
+    var x: CGFloat = 1
+    var y: CGFloat = 1
+}
+
 /// Everything drawn in the panel: the island in its collapsed or open form.
 struct NotchRootView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var state: NotchState
     @ObservedObject var nowPlaying: NowPlayingModel
     @ObservedObject var agents: AgentStore
@@ -140,7 +158,9 @@ struct NotchRootView: View {
         let size = open ? state.openSize : (toast.map { NotchMetrics.toastSize(notch: state.notchSize, style: $0.style) } ?? closedSize)
         let shape = NotchShape(
             topRadius: open ? NotchMetrics.openTopRadius : NotchMetrics.closedTopRadius,
-            bottomRadius: open ? 24 : (toast == nil ? 10 : (toast?.style == .peek ? 14 : 18))
+            bottomRadius: open ? 24 : (toast == nil ? 10 : (toast?.style == .peek ? 14 : 18)),
+            // The collapsed island keeps tight corners so it covers the real notch.
+            smoothing: toast == nil && !open ? 0 : 1
         )
         // On a display without a notch there is nothing to hide behind, so the
         // idle island disappears entirely.
@@ -151,8 +171,12 @@ struct NotchRootView: View {
             ZStack(alignment: .top) {
                 IslandBackground(shape: shape, open: open, capHeight: max(state.notchSize.height, 30))
                 if open {
+                    // Contents arrive once the shape has mostly landed, and leave at once.
                     ExpandedView(state: state, agents: agents, layout: model.layout, inbox: inbox, model: model)
-                        .transition(.opacity.animation(.easeOut(duration: 0.18).delay(0.1)))
+                        .transition(.asymmetric(
+                            insertion: .opacity.combined(with: .offset(y: -4)).animation(.easeOut(duration: 0.2).delay(0.14)),
+                            removal: .opacity.animation(.easeIn(duration: 0.08))
+                        ))
                 } else if let toast {
                     Group {
                         if toast.style == .peek {
@@ -161,10 +185,16 @@ struct NotchRootView: View {
                             ToastView(toast: toast, notchHeight: state.notchSize.height)
                         }
                     }
-                    .transition(.opacity.animation(.easeOut(duration: 0.15).delay(0.08)))
+                    .transition(.asymmetric(
+                        insertion: .opacity.animation(.easeOut(duration: 0.16).delay(0.1)),
+                        removal: .opacity.animation(.easeIn(duration: 0.08))
+                    ))
                 } else {
                     CollapsedView(state: state, nowPlaying: nowPlaying, agents: agents, timer: model.timer, inbox: inbox)
-                        .transition(.opacity.animation(.easeOut(duration: 0.1)))
+                        .transition(.asymmetric(
+                            insertion: .opacity.animation(.easeOut(duration: 0.14).delay(0.12)),
+                            removal: .opacity.animation(.easeIn(duration: 0.06))
+                        ))
                 }
             }
             // Pinned to the top so nothing oversized can ever shift the contents.
@@ -173,6 +203,25 @@ struct NotchRootView: View {
             .overlay {
                 if state.isDropTargeted, !state.dragChooser {
                     shape.stroke(Theme.accent, lineWidth: 2)
+                }
+            }
+            .keyframeAnimator(initialValue: IslandStretch(), trigger: open) { island, stretch in
+                island.scaleEffect(x: stretch.x, y: stretch.y, anchor: .top)
+            } keyframes: { _ in
+                // Opening: drop down a little long and narrow, then settle.
+                // Closing: hold, then a quick squash as it tucks up into the notch.
+                let amount: CGFloat = reduceMotion ? 0 : 1
+                let first = open ? IslandStretch(x: 0.985, y: 1.04) : IslandStretch(x: 1, y: 1)
+                let second = open ? IslandStretch(x: 1.004, y: 0.993) : IslandStretch(x: 1.05, y: 0.9)
+                KeyframeTrack(\.x) {
+                    CubicKeyframe(1 + (first.x - 1) * amount, duration: open ? 0.16 : 0.14)
+                    CubicKeyframe(1 + (second.x - 1) * amount, duration: open ? 0.14 : 0.08)
+                    CubicKeyframe(1, duration: 0.18)
+                }
+                KeyframeTrack(\.y) {
+                    CubicKeyframe(1 + (first.y - 1) * amount, duration: open ? 0.16 : 0.14)
+                    CubicKeyframe(1 + (second.y - 1) * amount, duration: open ? 0.14 : 0.08)
+                    CubicKeyframe(1, duration: 0.18)
                 }
             }
             .opacity(visible ? 1 : 0)
@@ -188,9 +237,9 @@ struct NotchRootView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(.spring(response: 0.36, dampingFraction: 0.82), value: open)
+        .animation(reduceMotion ? IslandMotion.calm : (open ? IslandMotion.open : IslandMotion.close), value: open)
         .animation(.spring(response: 0.36, dampingFraction: 0.82), value: showsEars)
-        .animation(.spring(response: 0.36, dampingFraction: 0.82), value: state.toast)
+        .animation(reduceMotion ? IslandMotion.calm : (state.toast == nil ? IslandMotion.close : IslandMotion.open), value: state.toast)
         .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
     }
