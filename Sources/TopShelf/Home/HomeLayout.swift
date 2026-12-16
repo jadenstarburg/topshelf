@@ -6,7 +6,7 @@ import Foundation
 ///   2. draw it in `WidgetHost.content` (Views/HomeView.swift).
 /// It then appears in the "Add widget" menu automatically.
 enum WidgetKind: String, Codable, CaseIterable, Identifiable {
-    case music, calendar, agents, inbox, duet, reminders, timer, weather, shelf, clipboard
+    case music, calendar, agents, inbox, duet, reminders, timer, weather, shelf, clipboard, agenda
 
     var id: String { rawValue }
 
@@ -22,6 +22,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .weather: return "Weather"
         case .shelf: return "Shelf"
         case .clipboard: return "Clipboard"
+        case .agenda: return "Calendar & Reminders"
         }
     }
 
@@ -37,6 +38,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .weather: return "cloud.sun.fill"
         case .shelf: return "tray.full.fill"
         case .clipboard: return "doc.on.clipboard"
+        case .agenda: return "calendar.badge.clock"
         }
     }
 
@@ -53,25 +55,34 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .weather: return [.medium, .small, .large]
         case .shelf: return [.medium, .large, .small]
         case .clipboard: return [.medium, .large, .small]
+        case .agenda: return [.wide, .large, .medium]
         }
     }
 }
 
 /// small = half height (two stack in one column), medium = full height,
-/// large = full height and wider.
+/// large = full height and wider, wide = full height and most of the island
+/// (room for a month grid beside a list).
 enum WidgetSize: String, Codable {
-    case small, medium, large
+    case small, medium, large, wide
 
     var label: String {
         switch self {
         case .small: return "Small"
+        case .wide: return "Wide"
         case .medium: return "Medium"
         case .large: return "Large"
         }
     }
 
     /// Relative column width.
-    var units: CGFloat { self == .large ? 3 : 2 }
+    var units: CGFloat {
+        switch self {
+        case .wide: return 5
+        case .large: return 3
+        default: return 2
+        }
+    }
 }
 
 struct WidgetSlot: Codable, Identifiable, Equatable {
@@ -134,6 +145,7 @@ final class HomeLayout: ObservableObject {
         }
         introduce(.reminders)
         introduce(.clipboard)
+        introduce(.agenda)
     }
 
     /// Places a widget that didn't exist when your layout was saved, once.

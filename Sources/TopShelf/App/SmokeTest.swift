@@ -113,6 +113,13 @@ final class SmokeTest {
                 ]))
                 layout.select(layout.pages.count - 1)
             }),
+            ("home-agenda", {
+                layout.pages.append(HomePage(name: "Plan", slots: [
+                    WidgetSlot(kind: .agenda, size: .wide),
+                    WidgetSlot(kind: .agenda, size: .medium),
+                ]))
+                layout.select(layout.pages.count - 1)
+            }),
             ("home-clipboard", {
                 layout.pages.append(HomePage(name: "Clip", slots: [
                     WidgetSlot(kind: .clipboard, size: .large),
@@ -247,6 +254,7 @@ final class SmokeTest {
 
         let now = Date()
         model.calendar.access = .granted
+        model.calendar.usesSampleData = true
         model.calendar.events = [
             CalEvent(id: "1", title: "Weekly sync", start: now.addingTimeInterval(8 * 60), end: now.addingTimeInterval(38 * 60), isAllDay: false, color: .systemBlue, location: nil, joinURL: URL(string: "https://meet.google.com/abc-defg-hij"), calendarID: "a"),
             CalEvent(id: "2", title: "Planning review", start: now.addingTimeInterval(95 * 60), end: now.addingTimeInterval(155 * 60), isAllDay: false, color: .systemOrange, location: "Room 2", joinURL: nil, calendarID: "a"),

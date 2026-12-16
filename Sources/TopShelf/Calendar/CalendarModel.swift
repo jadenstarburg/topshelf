@@ -64,6 +64,9 @@ final class CalendarModel: NSObject, ObservableObject {
         return services.first { host == $0.0 || host.hasSuffix("." + $0.0) }?.1
     }
 
+    /// Smoke tests show sample events instead of your real calendar.
+    var usesSampleData = false
+
     /// How far ahead to look. Today plus tomorrow keeps the list relevant.
     private let daysAhead = 2
 
@@ -129,34 +132,9 @@ final class CalendarModel: NSObject, ObservableObject {
                 .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
 
             let visible = allCalendars.filter { !hidden.contains($0.calendarIdentifier) }
-            var events: [CalEvent] = []
-            if !visible.isEmpty {
-                let startOfDay = Calendar.current.startOfDay(for: Date())
-                let end = Calendar.current.date(byAdding: .day, value: daysAhead, to: startOfDay) ?? startOfDay.addingTimeInterval(172_800)
-                let predicate = store.predicateForEvents(withStart: startOfDay, end: end, calendars: visible)
-                for event in store.events(matching: predicate) {
-                    // Skip cancelled events and meetings you declined.
-                    let me = event.attendees?.first(where: { $0.isCurrentUser })
-                    if me?.participantStatus == .declined || event.status == .canceled { continue }
-                    guard let start: Date = event.startDate, let finish: Date = event.endDate else { continue }
-                    let identifier: String = event.eventIdentifier ?? UUID().uuidString
-                    let title: String = event.title ?? ""
-                    let color: NSColor = event.calendar?.color ?? NSColor.systemBlue
-                    let calendarID: String = event.calendar?.calendarIdentifier ?? ""
-                    events.append(CalEvent(
-                        id: "\(identifier)@\(start.timeIntervalSince1970)",
-                        title: title.nonEmpty ?? "(No title)",
-                        start: start,
-                        end: finish,
-                        isAllDay: event.isAllDay,
-                        color: color,
-                        location: event.location?.nonEmpty,
-                        joinURL: CalendarModel.joinURL(for: event),
-                        calendarID: calendarID
-                    ))
-                }
-                events.sort { $0.start < $1.start }
-            }
+            let startOfDay = Calendar.current.startOfDay(for: Date())
+            let end = Calendar.current.date(byAdding: .day, value: daysAhead, to: startOfDay) ?? startOfDay.addingTimeInterval(172_800)
+            let events = CalendarModel.fetch(store: store, calendars: visible, from: startOfDay, to: end)
             let loaded = events
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -164,6 +142,50 @@ final class CalendarModel: NSObject, ObservableObject {
                 if self.events != loaded { self.events = loaded }
             }
         }
+    }
+
+    /// Events between two dates in the calendars you haven't hidden, for the
+    /// month view. Answers on the main queue.
+    func loadRange(from start: Date, to end: Date, completion: @escaping ([CalEvent]) -> Void) {
+        guard access == .granted, !usesSampleData else {
+            completion(events.filter { $0.end > start && $0.start < end })
+            return
+        }
+        let hidden = Set(Prefs.shared.hiddenCalendarIDs)
+        let store = self.store
+        queue.async {
+            let visible = store.calendars(for: .event).filter { !hidden.contains($0.calendarIdentifier) }
+            let found = CalendarModel.fetch(store: store, calendars: visible, from: start, to: end)
+            DispatchQueue.main.async { completion(found) }
+        }
+    }
+
+    /// Reads events from EventKit, skipping cancelled ones and meetings you declined.
+    private static func fetch(store: EKEventStore, calendars: [EKCalendar], from start: Date, to end: Date) -> [CalEvent] {
+        guard !calendars.isEmpty else { return [] }
+        var events: [CalEvent] = []
+        let predicate = store.predicateForEvents(withStart: start, end: end, calendars: calendars)
+        for event in store.events(matching: predicate) {
+            let me = event.attendees?.first(where: { $0.isCurrentUser })
+            if me?.participantStatus == .declined || event.status == .canceled { continue }
+            guard let start: Date = event.startDate, let finish: Date = event.endDate else { continue }
+            let identifier: String = event.eventIdentifier ?? UUID().uuidString
+            let title: String = event.title ?? ""
+            let color: NSColor = event.calendar?.color ?? NSColor.systemBlue
+            let calendarID: String = event.calendar?.calendarIdentifier ?? ""
+            events.append(CalEvent(
+                id: "\(identifier)@\(start.timeIntervalSince1970)",
+                title: title.nonEmpty ?? "(No title)",
+                start: start,
+                end: finish,
+                isAllDay: event.isAllDay,
+                color: color,
+                location: event.location?.nonEmpty,
+                joinURL: CalendarModel.joinURL(for: event),
+                calendarID: calendarID
+            ))
+        }
+        return events.sorted { $0.start < $1.start }
     }
 
     private static let meetingPattern = try? NSRegularExpression(

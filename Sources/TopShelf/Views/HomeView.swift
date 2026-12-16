@@ -130,6 +130,8 @@ struct WidgetHost: View {
             TimerWidget(timer: model.timer, size: slot.size)
         case .weather:
             WeatherWidget(weather: model.weather, prefs: Prefs.shared, size: slot.size)
+        case .agenda:
+            AgendaWidget(state: state, calendar: model.calendar, reminders: model.reminders, size: slot.size)
         case .clipboard:
             ClipboardWidget(clipboard: model.clipboard, prefs: Prefs.shared, size: slot.size)
         case .shelf:

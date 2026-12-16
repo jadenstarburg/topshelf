@@ -1,0 +1,381 @@
+import AppKit
+import SwiftUI
+
+/// Calendar & Reminders: a month grid on the left (when the widget is Wide) and,
+/// on the right, the next seven days from the picked day with events and
+/// reminders together. The + adds a reminder in plain words ("call the vet
+/// tomorrow at 3pm"), the same way the Reminders widget does.
+struct AgendaWidget: View {
+    @ObservedObject var state: NotchState
+    @ObservedObject var calendar: CalendarModel
+    @ObservedObject var reminders: RemindersModel
+    let size: WidgetSize
+
+    @State private var month = Calendar.current.startOfMonth(for: Date())
+    @State private var selected = Calendar.current.startOfDay(for: Date())
+    @State private var events: [CalEvent] = []
+    @State private var adding = false
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    private let cal = Calendar.current
+
+    var body: some View {
+        Group {
+            if calendar.access == .denied && reminders.access == .denied {
+                VStack(spacing: 6) {
+                    Image(systemName: "calendar.badge.exclamationmark")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(Theme.tertiary)
+                    Text("Allow Calendars and Reminders in Privacy settings")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.secondary)
+                        .multilineTextAlignment(.center)
+                    PillButton(title: "Privacy Settings…", action: calendar.openPrivacySettings)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if size == .wide {
+                HStack(alignment: .top, spacing: 12) {
+                    MonthGrid(month: $month, selected: $selected, busyDays: busyDays, onAdd: startAdding)
+                        .frame(width: 178)
+                    Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1)
+                    agendaColumn
+                }
+            } else {
+                agendaColumn
+            }
+        }
+        .onAppear(perform: load)
+        .onChange(of: month) { _, _ in load() }
+        .onChange(of: selected) { _, _ in load() }
+        // The calendar model refreshes every minute and on every change; follow it.
+        .onChange(of: calendar.events) { _, _ in load() }
+        .onChange(of: draft) { _, _ in updateLock() }
+        .onChange(of: focused) { _, _ in updateLock() }
+        .onDisappear { state.setLock("agenda", false) }
+    }
+
+    // MARK: The list
+
+    private var agendaColumn: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if size != .wide || adding {
+                HStack {
+                    if size != .wide {
+                        Text(selected.formatted(.dateTime.month(.wide)).uppercased())
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Theme.danger)
+                        Spacer()
+                        IconButton(symbol: "plus", size: 11, help: "Add a reminder", action: startAdding)
+                    }
+                }
+                if adding {
+                    TextField("Add a reminder: \"call vet tomorrow 3pm\"", text: $draft)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11))
+                        .focused($focused)
+                        .onSubmit(add)
+                        .onExitCommand { adding = false; draft = "" }
+                        .padding(.horizontal, 8)
+                        .frame(height: 24)
+                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+            }
+            let days = agendaDays
+            if days.isEmpty {
+                Text("Nothing in the next week")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.tertiary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(days, id: \.day) { entry in
+                            Text(dayTitle(entry.day))
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(Theme.tertiary)
+                                .padding(.top, entry.day == days.first?.day ? 0 : 4)
+                            ForEach(entry.rows) { row in
+                                switch row {
+                                case .event(let event): eventRow(event)
+                                case .reminder(let item): reminderRow(item)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func eventRow(_ event: CalEvent) -> some View {
+        let color = Color(nsColor: event.color)
+        return HStack(spacing: 7) {
+            Capsule().fill(color).frame(width: 3)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(event.title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                Text(event.isAllDay ? "All day" : "\(event.start.formatted(date: .omitted, time: .shortened))")
+                    .font(.system(size: 9))
+                    .foregroundStyle(color.opacity(0.9))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(color.opacity(0.16), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .help(event.location.map { "\(event.title)\n\($0)" } ?? event.title)
+    }
+
+    private func reminderRow(_ item: ReminderItem) -> some View {
+        HStack(spacing: 7) {
+            Button {
+                reminders.complete(item)
+            } label: {
+                Image(systemName: "circle")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color(nsColor: item.color))
+            }
+            .buttonStyle(.plain)
+            .help("Mark as done")
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.title)
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+                if let due = item.due, item.hasTime {
+                    Text(due.formatted(date: .omitted, time: .shortened))
+                        .font(.system(size: 9))
+                        .foregroundStyle(item.isOverdue(at: Date()) ? Theme.danger : Theme.tertiary)
+                } else if item.isOverdue(at: Date()) {
+                    Text("Overdue")
+                        .font(.system(size: 9))
+                        .foregroundStyle(Theme.danger)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+    }
+
+    // MARK: What goes where
+
+    enum Row: Identifiable {
+        case event(CalEvent)
+        case reminder(ReminderItem)
+
+        var id: String {
+            switch self {
+            case .event(let event): return "e:" + event.id
+            case .reminder(let item): return "r:" + item.id
+            }
+        }
+    }
+
+    struct DayEntry {
+        let day: Date
+        /// Events and reminders together, in time order: all-day events and
+        /// reminders without a time first.
+        let rows: [Row]
+    }
+
+    /// The picked day and the six after it, leaving out empty days. Overdue
+    /// reminders count as today's when today is the picked day.
+    private var agendaDays: [DayEntry] {
+        let today = cal.startOfDay(for: Date())
+        return (0..<7).compactMap { offset -> DayEntry? in
+            guard let day = cal.date(byAdding: .day, value: offset, to: selected) else { return nil }
+            let dayEvents = events.filter { event in
+                event.isAllDay
+                    ? event.start <= day && event.end > day
+                    : cal.isDate(event.start, inSameDayAs: day)
+            }
+            let dayReminders = reminders.items.filter { item in
+                guard let due = item.due else { return false }
+                if cal.isDate(due, inSameDayAs: day) { return true }
+                return day == today && due < today
+            }
+            guard !dayEvents.isEmpty || !dayReminders.isEmpty else { return nil }
+            let timed: [(Date, Row)] = dayEvents.map { ($0.isAllDay ? .distantPast : $0.start, .event($0)) }
+                + dayReminders.map { item in
+                    let due = item.due ?? day
+                    // Overdue and untimed reminders lead the day.
+                    return (item.hasTime && due >= day ? due : .distantPast, .reminder(item))
+                }
+            let rows = timed.enumerated()
+                .sorted { $0.element.0 == $1.element.0 ? $0.offset < $1.offset : $0.element.0 < $1.element.0 }
+                .map { $0.element.1 }
+            return DayEntry(day: day, rows: rows)
+        }
+    }
+
+    /// Days in the shown month with an event or a reminder, for the grid's dots.
+    private var busyDays: Set<Date> {
+        var days = Set(events.map { cal.startOfDay(for: $0.start) })
+        for item in reminders.items { if let due = item.due { days.insert(cal.startOfDay(for: due)) } }
+        return days
+    }
+
+    private func dayTitle(_ day: Date) -> String {
+        let week = cal.component(.weekOfYear, from: day)
+        if cal.isDateInToday(day) { return "TODAY (WK. \(week))" }
+        if cal.isDateInTomorrow(day) { return "TOMORROW (WK. \(week))" }
+        return "\(day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)).uppercased()) (WK. \(week))"
+    }
+
+    // MARK: Loading and adding
+
+    /// Fetches the whole grid's six weeks plus the week after the picked day.
+    private func load() {
+        let gridStart = MonthGrid.gridStart(for: month)
+        let gridEnd = cal.date(byAdding: .day, value: 42, to: gridStart) ?? gridStart
+        let agendaEnd = cal.date(byAdding: .day, value: 7, to: selected) ?? selected
+        let start = min(gridStart, selected)
+        let end = max(gridEnd, agendaEnd)
+        calendar.loadRange(from: start, to: end) { found in
+            if found != events { events = found }
+        }
+    }
+
+    private func startAdding() {
+        adding = true
+        DispatchQueue.main.async { focused = true }
+    }
+
+    private func add() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            adding = false
+            return
+        }
+        if reminders.add(text) {
+            draft = ""
+            adding = false
+        } else {
+            NSSound.beep()
+        }
+    }
+
+    /// Keep the island open while a reminder is half-typed.
+    private func updateLock() {
+        state.setLock("agenda", focused || !draft.isEmpty)
+    }
+}
+
+/// The month grid: weekday letters, six weeks of days, today in a red circle,
+/// the picked day highlighted, a dot under days with something on.
+struct MonthGrid: View {
+    @Binding var month: Date
+    @Binding var selected: Date
+    let busyDays: Set<Date>
+    let onAdd: () -> Void
+
+    private let cal = Calendar.current
+
+    var body: some View {
+        VStack(spacing: 3) {
+            HStack(spacing: 4) {
+                Text(month.formatted(.dateTime.month(.wide)).uppercased())
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Theme.danger)
+                    .lineLimit(1)
+                IconButton(symbol: "plus.circle.fill", size: 12, help: "Add a reminder", action: onAdd)
+                Spacer(minLength: 0)
+                IconButton(symbol: "chevron.left", size: 10, help: "Previous month") { shift(-1) }
+                IconButton(symbol: "chevron.right", size: 10, help: "Next month") { shift(1) }
+            }
+            .frame(height: 18)
+            HStack(spacing: 0) {
+                ForEach(Array(weekdayLetters.enumerated()), id: \.offset) { _, letter in
+                    Text(letter)
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(Theme.tertiary)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            let start = MonthGrid.gridStart(for: month)
+            VStack(spacing: 1) {
+                ForEach(0..<weeksShown, id: \.self) { week in
+                    HStack(spacing: 0) {
+                        ForEach(0..<7, id: \.self) { weekday in
+                            if let day = cal.date(byAdding: .day, value: week * 7 + weekday, to: start) {
+                                dayCell(day)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        // A two-finger swipe could page months, but horizontal swipes already
+        // page Home, so months move with the arrows only.
+    }
+
+    private func dayCell(_ day: Date) -> some View {
+        let inMonth = cal.isDate(day, equalTo: month, toGranularity: .month)
+        let isToday = cal.isDateInToday(day)
+        let isSelected = cal.isDate(day, inSameDayAs: selected)
+        return Button {
+            selected = cal.startOfDay(for: day)
+            if !inMonth { month = cal.startOfMonth(for: day) }
+        } label: {
+            ZStack {
+                if isToday {
+                    Circle().fill(Theme.danger)
+                } else if isSelected {
+                    Circle().fill(Color.white.opacity(0.16))
+                }
+                Text("\(cal.component(.day, from: day))")
+                    .font(.system(size: 9.5, weight: isToday || isSelected ? .bold : .medium).monospacedDigit())
+                    .foregroundStyle(isToday ? Color.white : (inMonth ? Color.white.opacity(0.85) : Theme.tertiary.opacity(0.7)))
+            }
+            .frame(width: 18, height: 18)
+            .overlay(alignment: .bottom) {
+                if busyDays.contains(cal.startOfDay(for: day)), !isToday {
+                    Circle().fill(Theme.secondary).frame(width: 2.5, height: 2.5).offset(y: 2)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Only the weeks this month touches (four to six), so the grid stays short.
+    private var weeksShown: Int {
+        let start = MonthGrid.gridStart(for: month)
+        let first = cal.startOfMonth(for: month)
+        let lead = cal.dateComponents([.day], from: start, to: first).day ?? 0
+        let length = cal.range(of: .day, in: .month, for: month)?.count ?? 30
+        return Int((Double(lead + length) / 7).rounded(.up))
+    }
+
+    private func shift(_ months: Int) {
+        if let next = cal.date(byAdding: .month, value: months, to: month) { month = next }
+    }
+
+    /// M T W T F S S, starting on your first day of the week.
+    private var weekdayLetters: [String] {
+        let letters = cal.veryShortStandaloneWeekdaySymbols
+        let first = cal.firstWeekday - 1
+        return Array(letters[first...] + letters[..<first])
+    }
+
+    /// The first day shown: the start of the week holding the 1st of the month.
+    static func gridStart(for month: Date) -> Date {
+        let cal = Calendar.current
+        let first = cal.startOfMonth(for: month)
+        let weekday = cal.component(.weekday, from: first)
+        let back = (weekday - cal.firstWeekday + 7) % 7
+        return cal.date(byAdding: .day, value: -back, to: first) ?? first
+    }
+}
+
+extension Calendar {
+    func startOfMonth(for date: Date) -> Date {
+        self.date(from: dateComponents([.year, .month], from: date)) ?? startOfDay(for: date)
+    }
+}
