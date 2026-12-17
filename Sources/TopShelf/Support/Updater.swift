@@ -96,7 +96,10 @@ final class Updater: NSObject, ObservableObject {
                     self.status = "Update ready"
                 } else {
                     self.available = nil
-                    self.status = "Up to date"
+                    // The build's date and time ride along, so after an update you can
+                    // see that a newer copy really took over.
+                    let built = self.buildTime.map { " · built " + $0.formatted(date: .abbreviated, time: .shortened) } ?? ""
+                    self.status = "Up to date" + built
                 }
             }
         }.resume()
