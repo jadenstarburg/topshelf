@@ -176,6 +176,11 @@ final class NotchController: NSObject {
     /// moved on once the button is down, something with content (a file, an
     /// image) is being dragged, not a window or a selection rectangle.
     private var dragBaseline = NSPasteboard(name: .drag).changeCount
+    /// Reading the drag pasteboard means asking another process, so it isn't
+    /// done on every pointer move: only when the button has just been let go,
+    /// and otherwise about once a second.
+    private var dragBaselineReadAt: TimeInterval = 0
+    private var buttonWasDown = false
     private var toastWork: DispatchWorkItem?
     /// A peek waiting for the current notification to finish (only the latest is kept).
     private var queuedPeek: (NotchToast, TimeInterval)?
@@ -204,7 +209,8 @@ final class NotchController: NSObject {
         )
 
         // Mouse-moved monitors need no special permission (only keyboard ones do).
-        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
+        // Mouse-up is included so the drag baseline is refreshed the moment a drag ends.
+        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp]
         if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in
             self?.pointerMoved()
         }) {
@@ -240,7 +246,7 @@ final class NotchController: NSObject {
 
         // Safety net: re-evaluate a few times a second in case an event was missed
         // or a lock was released while the pointer sat still.
-        let timer = Timer(timeInterval: 0.35, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
+        let timer = Timer(timeInterval: 0.35, target: self, selector: #selector(tick), userInfo: nil, repeats: true).relaxed()
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -406,6 +412,8 @@ final class NotchController: NSObject {
     // MARK: - Hover state machine
 
     @objc private func tick() {
+        // Nobody is pointing at a sleeping screen.
+        guard ScreenAwake.shared.isAwake else { return }
         if Prefs.shared.showOn == "active" { followScreen() }
         pointerMoved()
         // A drag that ended without a drop: put the normal content back.
@@ -461,12 +469,13 @@ final class NotchController: NSObject {
     /// (where macOS would start Mission Control instead).
     private func approachingWithFile(_ pointer: CGPoint) -> Bool {
         guard state.toast == nil || state.toast?.button == nil,
-              NSEvent.pressedMouseButtons & 1 == 1,
-              NSPasteboard(name: .drag).changeCount != dragBaseline else { return false }
+              NSEvent.pressedMouseButtons & 1 == 1 else { return false }
         let width = state.openSize.width
         let zone = CGRect(x: screenFrame.midX - width / 2, y: screenFrame.maxY - NotchMetrics.dragApproachDistance,
                           width: width, height: NotchMetrics.dragApproachDistance + 1)
-        return zone.contains(pointer)
+        // Where the pointer is costs nothing to check; the pasteboard is asked
+        // only once the drag is actually in the zone.
+        return zone.contains(pointer) && NSPasteboard(name: .drag).changeCount != dragBaseline
     }
 
     private var topStripRect: CGRect {
@@ -502,15 +511,19 @@ final class NotchController: NSObject {
 
     private func pointerMoved() {
         let pointer = NSEvent.mouseLocation
-        if NSEvent.pressedMouseButtons & 1 == 0 {
+        let now = ProcessInfo.processInfo.systemUptime
+        let buttonDown = NSEvent.pressedMouseButtons & 1 == 1
+        if !buttonDown, buttonWasDown || now - dragBaselineReadAt > 1 {
             dragBaseline = NSPasteboard(name: .drag).changeCount
+            dragBaselineReadAt = now
         }
+        buttonWasDown = buttonDown
         // Crossing to another display: bring the island along before the
         // pointer reaches the top of it.
         if Prefs.shared.showOn == "pointer", !screenFrame.insetBy(dx: 0, dy: -1).contains(pointer) {
             followScreen()
         }
-        intent.record(pointer, at: ProcessInfo.processInfo.systemUptime)
+        intent.record(pointer, at: now)
         if state.isOpen {
             if openRect.contains(pointer) {
                 closeWork?.cancel()

@@ -46,7 +46,7 @@ struct AgentsWidget: View {
                             .padding(.vertical, 3)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(IslandButtonStyle(outset: 3))
                     }
                 }
             }
@@ -169,7 +169,7 @@ struct TimerWidget: View {
                 .background(TimerWidget.orange, in: Capsule())
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandButtonStyle(hover: .capsule))
     }
 }
 
@@ -598,7 +598,7 @@ struct RemindersWidget: View {
                     .frame(width: 14, height: 14)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(IslandButtonStyle(hover: .circle, outset: 3))
             .help("Mark as done")
             if size == .large {
                 // Room to spare: the due date sits beside the title.

@@ -36,7 +36,7 @@ struct InboxView: View {
                             .background(item.id == selectedID ? Theme.cardStrong : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(IslandButtonStyle(hover: .rounded(8)))
                 }
             }
         }
@@ -407,7 +407,7 @@ struct InboxWidget: View {
                         } label: {
                             InboxRow(item: item, showsTime: false).contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(IslandButtonStyle(outset: 3))
                     }
                 }
             }

@@ -84,7 +84,7 @@ final class ClipboardModel: NSObject, ObservableObject {
         lastChange = pasteboard.changeCount
         refreshAccess()
         // Half a second is quick enough that copying twice in a row records both.
-        let timer = Timer(timeInterval: 0.5, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
+        let timer = Timer(timeInterval: 0.5, target: self, selector: #selector(tick), userInfo: nil, repeats: true).relaxed()
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -95,6 +95,8 @@ final class ClipboardModel: NSObject, ObservableObject {
     }
 
     @objc private func tick() {
+        // Anything copied while the screen is off is picked up on the first tick after.
+        guard ScreenAwake.shared.isAwake else { return }
         let change = pasteboard.changeCount
         guard change != lastChange else { return }
         lastChange = change

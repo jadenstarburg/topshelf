@@ -35,7 +35,7 @@ struct IconButton: View {
                 .frame(width: size + 14, height: size + 14)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandButtonStyle(hover: .circle))
         .help(help)
     }
 }
@@ -52,7 +52,7 @@ struct PillButton: View {
         Button(action: action) {
             PillButtonLabel(title: title, symbol: symbol, tint: tint, foreground: foreground, trailing: false)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandButtonStyle(hover: .capsule))
     }
 }
 
@@ -375,7 +375,7 @@ struct FloatingTabBar: View {
                         .overlay(alignment: .topTrailing) { dot(for: tab) }
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(IslandButtonStyle(hover: .capsule))
                 .help(tab.label)
             }
             // With Stay open on, the island only closes when you say so.
@@ -389,7 +389,7 @@ struct FloatingTabBar: View {
                         .frame(width: 34, height: NotchMetrics.tabBarHeight - 8)
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(IslandButtonStyle(hover: .capsule))
                 .help("Close")
             }
         }

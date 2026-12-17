@@ -104,12 +104,51 @@ struct WidgetSlot: Codable, Identifiable, Equatable {
     var id = UUID()
     var kind: WidgetKind
     var size: WidgetSize
+
+    enum CodingKeys: String, CodingKey { case id, kind, size }
 }
 
 struct HomePage: Codable, Identifiable, Equatable {
     var id = UUID()
     var name: String
     var slots: [WidgetSlot]
+
+    enum CodingKeys: String, CodingKey { case id, name, slots }
+}
+
+// Reading a saved layout is forgiving on purpose. Widgets and sizes get renamed
+// or removed between versions, and one entry this build doesn't recognise used
+// to make the whole layout unreadable, which put the default pages back and
+// then saved them over yours. Now only that one entry is affected.
+
+extension WidgetSlot {
+    /// A size this build doesn't know becomes the widget's usual size. A kind it
+    /// doesn't know fails here, and the page below leaves that one widget out.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? values.decode(UUID.self, forKey: .id)) ?? UUID()
+        kind = try values.decode(WidgetKind.self, forKey: .kind)
+        size = (try? values.decode(WidgetSize.self, forKey: .size)) ?? kind.defaultSize
+    }
+}
+
+extension HomePage {
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? values.decode(UUID.self, forKey: .id)) ?? UUID()
+        name = (try? values.decode(String.self, forKey: .name)) ?? "Page"
+        slots = try values.decode([ReadIfPossible<WidgetSlot>].self, forKey: .slots).compactMap(\.value)
+    }
+}
+
+/// Wraps one item of a saved list so a bad item reads as "nothing" instead of
+/// failing the whole list.
+private struct ReadIfPossible<Value: Decodable>: Decodable {
+    let value: Value?
+
+    init(from decoder: Decoder) throws {
+        value = try? Value(from: decoder)
+    }
 }
 
 /// One vertical strip of the page: a single widget, or two small ones stacked.

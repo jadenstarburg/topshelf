@@ -149,12 +149,22 @@ final class LevelsModel {
         guard let builtIn = displays.prefix(Int(count)).first(where: { CGDisplayIsBuiltin($0) != 0 }) else { return }
         display = builtIn
         lastBrightness = readBrightness()
-        brightnessTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+        // Added in .common mode like the app's other timers, so the bar keeps up
+        // while a menu is open.
+        let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
             self?.pollBrightness()
-        }
+        }.relaxed()
+        RunLoop.main.add(timer, forMode: .common)
+        brightnessTimer = timer
     }
 
     private func pollBrightness() {
+        // Screen off: nothing to show. Forget the last reading so the first one
+        // after waking is taken as the starting point, not as a key press.
+        guard ScreenAwake.shared.isAwake else {
+            lastBrightness = nil
+            return
+        }
         guard let now = readBrightness() else { return }
         let last = lastBrightness
         lastBrightness = now

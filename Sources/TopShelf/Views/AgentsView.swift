@@ -73,7 +73,7 @@ struct AgentsView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(IslandButtonStyle(hover: .rounded(8)))
             }
         }
     }
@@ -106,7 +106,7 @@ struct AgentsView: View {
             .background(selectedID == id ? Theme.cardStrong : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandButtonStyle(hover: .rounded(8)))
     }
 
     @ViewBuilder private var detail: some View {

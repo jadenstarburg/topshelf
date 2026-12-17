@@ -246,7 +246,20 @@ struct HomePager: View {
                 pageRow
                 ScrollViewReader { reader in
                     ScrollView(.horizontal, showsIndicators: false) {
-                        pageRow
+                        // Inset by the width of the fade, so the first and last
+                        // names sit clear of it when scrolled all the way.
+                        pageRow.padding(.horizontal, Self.pageFade)
+                    }
+                    // Names that don't fit fade out at the edges instead of
+                    // being cut mid-letter.
+                    .mask {
+                        HStack(spacing: 0) {
+                            LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                                .frame(width: Self.pageFade)
+                            Color.black
+                            LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                                .frame(width: Self.pageFade)
+                        }
                     }
                     .defaultScrollAnchor(.trailing)
                     .onChange(of: layout.pageIndex) { _, index in
@@ -266,6 +279,9 @@ struct HomePager: View {
             }
         }
     }
+
+    /// Width of the fade at each end of the page names when they scroll.
+    private static let pageFade: CGFloat = 12
 
     private var pageRow: some View {
         HStack(spacing: 2) {
@@ -291,7 +307,7 @@ struct HomePager: View {
                 .background(selected ? Theme.cardStrong : Color.clear, in: Capsule())
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandButtonStyle(hover: .capsule))
     }
 }
 
@@ -366,7 +382,7 @@ struct NowPlayingView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(IslandButtonStyle(hover: .none))
             .help("Open the player")
             .shadow(color: (tint ?? .clear).opacity(track.isPlaying ? 0.5 : 0.2), radius: 10)
             VStack(alignment: .leading, spacing: 0) {
@@ -400,7 +416,7 @@ struct NowPlayingView: View {
                 .frame(maxWidth: .infinity, minHeight: 26)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandButtonStyle())
         .help(help)
     }
 
@@ -451,7 +467,7 @@ struct NowPlayingView: View {
         return Button(action: model.openPlayer) {
             ArtworkView(image: model.artwork, size: side, corner: 12)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandButtonStyle(hover: .none))
         .help("Open the player")
         .shadow(color: (tint ?? .clear).opacity(playing ? 0.7 : 0.3), radius: max(8, side * 0.22))
         .animation(.easeInOut(duration: 0.6), value: playing)
@@ -501,7 +517,7 @@ struct NowPlayingView: View {
                             .background(selected ? Theme.cardStrong : Theme.card, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(IslandButtonStyle(hover: .rounded(9)))
                     }
                 }
             }
@@ -514,7 +530,7 @@ struct NowPlayingView: View {
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(IslandButtonStyle())
         }
         .transition(.opacity)
     }
@@ -723,7 +739,7 @@ struct EventRow: View {
                                 .frame(width: 22, height: 14)
                                 .background(Theme.accent, in: Capsule())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(IslandButtonStyle(hover: .capsule))
                         .help("Join")
                     }
                 }
@@ -775,7 +791,7 @@ struct AgentStrip: View {
                         .background(Theme.card, in: Capsule())
                         .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(IslandButtonStyle(hover: .capsule))
                 }
             }
         }

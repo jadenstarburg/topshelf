@@ -111,7 +111,7 @@ final class CalendarModel: NSObject, ObservableObject {
             name: .EKEventStoreChanged,
             object: store
         )
-        let timer = Timer(timeInterval: 60, target: self, selector: #selector(storeChanged), userInfo: nil, repeats: true)
+        let timer = Timer(timeInterval: 60, target: self, selector: #selector(storeChanged), userInfo: nil, repeats: true).relaxed()
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
         // Re-filter when the user hides or shows a calendar in Settings.

@@ -101,10 +101,12 @@ final class AppModel {
         // the calendar changes. Not in the smoke test, which can see a real
         // calendar on the owner's Mac.
         if !smokeTest {
-            meetingTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+            let timer = Timer(timeInterval: 10, repeats: true) { [weak self] _ in
                 self?.calendar.refreshNextMeeting()
                 self?.peekAtMeeting()
-            }
+            }.relaxed()
+            RunLoop.main.add(timer, forMode: .common)
+            meetingTimer = timer
             calendar.$events
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] _ in

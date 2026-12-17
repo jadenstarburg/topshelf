@@ -32,7 +32,7 @@ final class WeatherModel: NSObject, ObservableObject {
     private var cancellables = Set<AnyCancellable>()
 
     func start() {
-        let timer = Timer(timeInterval: 20 * 60, target: self, selector: #selector(refresh), userInfo: nil, repeats: true)
+        let timer = Timer(timeInterval: 20 * 60, target: self, selector: #selector(refresh), userInfo: nil, repeats: true).relaxed()
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
         // Units or location changed in Settings: fetch again.

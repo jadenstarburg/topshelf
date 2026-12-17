@@ -14,7 +14,7 @@ final class CameraModel: NSObject, ObservableObject {
     func start() {
         guard timer == nil else { return }
         // Every two seconds is quick enough for a status icon and costs nothing.
-        let timer = Timer(timeInterval: 2, target: self, selector: #selector(check), userInfo: nil, repeats: true)
+        let timer = Timer(timeInterval: 2, target: self, selector: #selector(check), userInfo: nil, repeats: true).relaxed()
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
         check()
@@ -29,6 +29,7 @@ final class CameraModel: NSObject, ObservableObject {
     func setSample(_ value: Bool) { inUse = value }
 
     @objc private func check() {
+        guard ScreenAwake.shared.isAwake else { return }
         let running = CameraModel.anyCameraRunning()
         if running != inUse { inUse = running }
         let mic = CameraModel.anyMicrophoneRunning()

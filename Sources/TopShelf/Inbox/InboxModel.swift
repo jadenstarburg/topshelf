@@ -97,7 +97,7 @@ final class InboxModel: NSObject, ObservableObject {
     private let launchedAt = Date()
 
     func start() {
-        let timer = Timer(timeInterval: 1.5, target: self, selector: #selector(poll), userInfo: nil, repeats: true)
+        let timer = Timer(timeInterval: 1.5, target: self, selector: #selector(poll), userInfo: nil, repeats: true).relaxed()
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
         poll()

@@ -143,7 +143,7 @@ struct AgendaWidget: View {
                     .font(.system(size: 12))
                     .foregroundStyle(Color(nsColor: item.color))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(IslandButtonStyle(hover: .circle, outset: 3))
             .help("Mark as done")
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title)
@@ -370,7 +370,7 @@ struct MonthGrid: View {
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandButtonStyle())
     }
 
     /// Only the weeks this month touches (four to six), so the grid stays short.

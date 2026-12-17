@@ -129,7 +129,7 @@ final class AgentStore: NSObject, ObservableObject {
     var workingCount: Int { sessions.filter { $0.status == .working }.count }
 
     func start() {
-        let timer = Timer(timeInterval: 10, target: self, selector: #selector(housekeeping), userInfo: nil, repeats: true)
+        let timer = Timer(timeInterval: 10, target: self, selector: #selector(housekeeping), userInfo: nil, repeats: true).relaxed()
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.discover() }

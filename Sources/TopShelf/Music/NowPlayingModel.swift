@@ -325,7 +325,7 @@ final class ScriptedPlayers: NSObject {
     private var artworkImage: NSImage?
 
     func start() {
-        let timer = Timer(timeInterval: 2, target: self, selector: #selector(poll), userInfo: nil, repeats: true)
+        let timer = Timer(timeInterval: 2, target: self, selector: #selector(poll), userInfo: nil, repeats: true).relaxed()
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
         poll()
@@ -340,7 +340,7 @@ final class ScriptedPlayers: NSObject {
     }
 
     @objc private func poll() {
-        guard !busy else { return }
+        guard !busy, ScreenAwake.shared.isAwake else { return }
         let running = players.filter(isRunning)
         guard !running.isEmpty else {
             onUpdate?(nil, nil)

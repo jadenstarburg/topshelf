@@ -58,7 +58,7 @@ final class ShelfModel: NSObject, ObservableObject, NSSharingServiceDelegate {
     /// Starts the expiry sweep. Every ten minutes is plenty for a 24-hour clock.
     func start() {
         sweep()
-        let timer = Timer(timeInterval: 600, target: self, selector: #selector(sweepTick), userInfo: nil, repeats: true)
+        let timer = Timer(timeInterval: 600, target: self, selector: #selector(sweepTick), userInfo: nil, repeats: true).relaxed()
         RunLoop.main.add(timer, forMode: .common)
         sweepTimer = timer
     }
