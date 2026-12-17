@@ -20,6 +20,7 @@ final class AppModel {
     let reminders = RemindersModel()
     let power = PowerModel()
     let levels = LevelsModel()
+    let camera = CameraModel()
     let clipboard = ClipboardModel()
     let audioOutputs = AudioOutputModel()
     let hookServer = HookServer()
@@ -37,7 +38,7 @@ final class AppModel {
     var showsEars: Bool {
         nowPlaying.track?.isPlaying == true || (Prefs.shared.agentAlerts && !agents.sessions.isEmpty)
             || timer.isActive
-            || meetingCountdown != nil
+            || meetingCountdown != nil || inbox.activeCall != nil || camera.inUse || camera.micInUse
     }
 
     /// The event the collapsed notch is counting down to, if the setting is on.
@@ -121,6 +122,7 @@ final class AppModel {
         }
         if !smokeTest {
             levels.start()
+            camera.start()
             audioOutputs.start()
         }
 
@@ -185,6 +187,7 @@ final class AppModel {
         nowPlaying.stop()
         power.stop()
         levels.stop()
+        camera.stop()
         shelf.stop()
         clipboard.stop()
         audioOutputs.stop()

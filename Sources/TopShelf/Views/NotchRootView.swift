@@ -141,6 +141,7 @@ struct NotchRootView: View {
     let model: AppModel
 
     @ObservedObject var calendar: CalendarModel
+    @ObservedObject var camera: CameraModel
     @ObservedObject var prefs = Prefs.shared
 
     private var meeting: MeetingCountdown? { prefs.meetingPeeks ? calendar.nextMeeting : nil }
@@ -148,7 +149,7 @@ struct NotchRootView: View {
     private var showsEars: Bool {
         nowPlaying.track?.isPlaying == true || (prefs.agentAlerts && !agents.sessions.isEmpty)
             || timer.isActive
-            || meeting != nil
+            || meeting != nil || inbox.activeCall != nil || camera.inUse || camera.micInUse
     }
 
     private var closedSize: CGSize {
@@ -206,7 +207,7 @@ struct NotchRootView: View {
                         removal: .opacity.animation(.easeIn(duration: 0.08))
                     ))
                 } else {
-                    CollapsedView(state: state, nowPlaying: nowPlaying, agents: agents, timer: model.timer, inbox: inbox, meeting: meeting, showAgents: prefs.agentAlerts)
+                    CollapsedView(state: state, nowPlaying: nowPlaying, agents: agents, timer: model.timer, inbox: inbox, meeting: meeting, showAgents: prefs.agentAlerts, cameraInUse: camera.inUse, micInUse: camera.micInUse)
                         .transition(.asymmetric(
                             insertion: .opacity.animation(.easeOut(duration: 0.14).delay(0.12)),
                             removal: .opacity.animation(.easeIn(duration: 0.06))
@@ -420,6 +421,9 @@ struct CollapsedView: View {
     var meeting: MeetingCountdown?
     /// Settings > Agents > "Agent alerts in the notch". Off: agents never take an ear.
     var showAgents = false
+    /// Another app has the camera on (the menu bar's green dot).
+    var cameraInUse = false
+    var micInUse = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -437,6 +441,22 @@ struct CollapsedView: View {
             Image(systemName: "video.fill")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(meeting.inProgress ? Theme.success : Theme.attention)
+        } else if let call = inbox.activeCall {
+            // A call you could take here (FaceTime hand-over, iPhone calls):
+            // a quiet green icon instead of the alert popping again and again.
+            let text = [call.title, call.subtitle, call.body].compactMap { $0 }.joined(separator: " ").lowercased()
+            Image(systemName: text.contains("video") || text.contains("facetime") && !text.contains("audio") ? "video.fill" : "phone.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.success)
+        } else if cameraInUse {
+            Image(systemName: "video.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.success)
+        } else if micInUse {
+            // Orange, like the menu bar's microphone dot.
+            Image(systemName: "mic.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.attention)
         } else if let track = nowPlaying.track, track.isPlaying {
             ArtworkView(image: nowPlaying.artwork, size: max(16, state.notchSize.height - 12), corner: 5)
         } else if showAgents, !agents.sessions.isEmpty {

@@ -31,6 +31,11 @@ final class InboxModel: NSObject, ObservableObject {
 
     @Published var conversations: [Conversation] = []
     @Published var notifications: [SystemNotification] = []
+    /// A call you could take on this Mac (FaceTime's "Hand Over to This Mac",
+    /// a phone call on your iPhone). macOS keeps that alert in Notification
+    /// Center only while the call lasts, so while it's there the notch shows a
+    /// green call icon instead of popping the alert again and again.
+    @Published private(set) var activeCall: SystemNotification?
     @Published var access: Access = .unknown
     @Published var messagesReadable = false
     @Published var notificationsReadable = false
@@ -199,7 +204,12 @@ final class InboxModel: NSObject, ObservableObject {
         refreshUnread()
     }
 
-    private func replace(_ latest: [SystemNotification]) {
+    private func replace(_ all: [SystemNotification]) {
+        knownNotificationIDs.formUnion(all.filter(InboxModel.isCallStatus).map { $0.id })
+        let call = all.filter { InboxModel.isCallStatus($0) && $0.date > Date().addingTimeInterval(-3 * 3600) }.max { $0.date < $1.date }
+        if call != activeCall { activeCall = call }
+        // Call alerts are status, not news: no pop-up, not in the list.
+        let latest = all.filter { !InboxModel.isCallStatus($0) }
         let fresh = latest.filter { !knownNotificationIDs.contains($0.id) }
         knownNotificationIDs.formUnion(latest.map { $0.id })
         if notifications != latest { notifications = latest }
@@ -227,6 +237,22 @@ final class InboxModel: NSObject, ObservableObject {
             ))
         }
     }
+
+    /// FaceTime, phone and call hand-over alerts. Matched by app, and by the
+    /// wording of the hand-over alert in case it comes from a system service.
+    static let callApps: Set<String> = [
+        "com.apple.facetime", "com.apple.telephonyutilities.callservicesd",
+        "com.apple.callservicesd", "com.apple.incallservice", "com.apple.mobilephone",
+    ]
+
+    static func isCallStatus(_ notification: SystemNotification) -> Bool {
+        if callApps.contains(notification.appID.lowercased()) { return true }
+        let text = [notification.title, notification.subtitle, notification.body].compactMap { $0 }.joined(separator: " ").lowercased()
+        return text.contains("over to this mac") || text.contains("hand facetime") || text.contains("hand off call")
+    }
+
+    /// For smoke tests.
+    func setSampleCall(_ call: SystemNotification?) { activeCall = call }
 
     // MARK: - What the views show
 

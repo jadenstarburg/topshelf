@@ -193,7 +193,14 @@ final class SmokeTest {
             self.model.calendar.refreshNextMeeting()
         }
         after(delay + 15.2) { self.snapshot("pill-meeting") }
-        after(delay + 15.6) {
+        // A FaceTime call that could be handed to this Mac: a green icon, no pop-up.
+        after(delay + 15.4) {
+            self.model.calendar.events = []
+            self.model.calendar.refreshNextMeeting()
+            self.model.inbox.setSampleCall(SystemNotification(id: "call", appID: "com.apple.FaceTime", title: "FaceTime Video", subtitle: nil, body: "Hand FaceTime Over to This Mac", date: Date()))
+        }
+        after(delay + 16.4) { self.snapshot("pill-call") }
+        after(delay + 16.8) {
             for session in self.model.agents.sessions {
                 print("SMOKE session \(session.id) status=\(session.status.label) activity=\(session.activity)")
             }
