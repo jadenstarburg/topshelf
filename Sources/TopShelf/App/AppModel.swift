@@ -9,7 +9,6 @@ final class AppModel {
     let notch = NotchState()
     let nowPlaying = NowPlayingModel()
     let calendar = CalendarModel()
-    let images = ImageToolsModel()
     let agents = AgentStore()
     let cloud = CloudStore()
     let layout = HomeLayout()
@@ -65,9 +64,6 @@ final class AppModel {
         agents.onFinish = { [weak self] session in
             guard Prefs.shared.agentFinishToasts, let self else { return }
             self.controller?.showToast(AppModel.agentFinishedPeek(session), seconds: 5)
-        }
-        images.requestPeek = { [weak self] in
-            self?.controller?.peek(tab: .images, seconds: 6)
         }
 
         timer.onFinish = { [weak self] in
@@ -369,7 +365,7 @@ final class AppModel {
 
     /// Decides which tab greets you when the island opens.
     private func chooseTab(dragging: Bool) {
-        notch.dragChooser = dragging
+        notch.fileDrag = dragging
         if let toast = notch.toast, !dragging {
             // Opened by reaching for a toast: go straight to what it was about.
             switch toast.target {
@@ -386,7 +382,7 @@ final class AppModel {
                 notch.tab = tab
             }
         } else if dragging {
-            // Opened by dragging something onto the notch: the drop targets take over.
+            // Opened by dragging something onto the notch: the Shelf drop target takes over.
         } else if Prefs.shared.agentAlerts, agents.attentionCount > 0 {
             notch.tab = .agents
         } else if Date().timeIntervalSince(lastClosed) > 4 {

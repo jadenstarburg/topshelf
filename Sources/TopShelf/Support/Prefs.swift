@@ -39,7 +39,6 @@ final class Prefs: ObservableObject {
     @Published var autoOpenOnAttention: Bool { didSet { defaults.set(autoOpenOnAttention, forKey: "autoOpenOnAttention") } }
     /// Poll `claude agents --json` to find sessions that started before hooks were installed.
     @Published var discoverClaudeSessions: Bool { didSet { defaults.set(discoverClaudeSessions, forKey: "discoverClaudeSessions") } }
-    @Published var saveNextToOriginal: Bool { didSet { defaults.set(saveNextToOriginal, forKey: "saveNextToOriginal") } }
     /// Tabs shown in the floating tab bar, by name (see NotchTab). Settings is
     /// always shown so you can get back here.
     @Published var tabBarTabs: [String] { didSet { defaults.set(tabBarTabs, forKey: "tabBarTabs") } }
@@ -90,7 +89,6 @@ final class Prefs: ObservableObject {
             "agentAlerts": false,
             "agentFinishToasts": true,
             "discoverClaudeSessions": true,
-            "saveNextToOriginal": true,
             "maxHeightFraction": 0.25,
             "notchHeightAdjustment": 2.0,
             "showOn": "notch",
@@ -118,7 +116,6 @@ final class Prefs: ObservableObject {
         agentAlerts = store.bool(forKey: "agentAlerts")
         agentFinishToasts = store.bool(forKey: "agentFinishToasts")
         discoverClaudeSessions = store.bool(forKey: "discoverClaudeSessions")
-        saveNextToOriginal = store.bool(forKey: "saveNextToOriginal")
         hiddenCalendarIDs = store.stringArray(forKey: "hiddenCalendarIDs") ?? []
         tabBarTabs = store.stringArray(forKey: "tabBarTabs") ?? NotchTab.allCases.map { $0.rawValue }
         maxHeightFraction = store.double(forKey: "maxHeightFraction")

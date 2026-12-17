@@ -135,10 +135,7 @@ struct WidgetHost: View {
         case .clipboard:
             ClipboardWidget(clipboard: model.clipboard, prefs: Prefs.shared, size: slot.size)
         case .shelf:
-            ShelfWidget(shelf: model.shelf, size: slot.size) { item in
-                model.images.add(urls: [item.url])
-                state.tab = .images
-            }
+            ShelfWidget(shelf: model.shelf, size: slot.size)
         }
     }
 

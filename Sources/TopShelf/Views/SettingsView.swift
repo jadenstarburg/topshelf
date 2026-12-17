@@ -72,14 +72,6 @@ struct SettingsView: View {
                                 .lineLimit(2)
                         }
                     }
-                    section("Images") {
-                        toggle("Save next to the original", $prefs.saveNextToOriginal)
-                        if !prefs.saveNextToOriginal {
-                            Text("Converted images go to Downloads.")
-                                .font(.system(size: 10))
-                                .foregroundStyle(Theme.tertiary)
-                        }
-                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 

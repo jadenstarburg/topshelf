@@ -2,7 +2,7 @@ import AppKit
 import Combine
 
 enum NotchTab: String, CaseIterable {
-    case home, inbox, notifications, agents, images, settings
+    case home, inbox, notifications, agents, settings
 
     var symbol: String {
         switch self {
@@ -10,7 +10,6 @@ enum NotchTab: String, CaseIterable {
         case .inbox: return "tray.fill"
         case .notifications: return "bell.fill"
         case .agents: return "terminal.fill"
-        case .images: return "photo.fill"
         case .settings: return "gearshape.fill"
         }
     }
@@ -21,7 +20,6 @@ enum NotchTab: String, CaseIterable {
         case .inbox: return "Inbox"
         case .notifications: return "Notifications"
         case .agents: return "Agents"
-        case .images: return "Images"
         case .settings: return "Settings"
         }
     }
@@ -30,6 +28,9 @@ enum NotchTab: String, CaseIterable {
 /// Sizes shared by the controller (hit-testing) and the SwiftUI views (drawing).
 /// Tweak these to change how big the island is.
 enum NotchMetrics {
+    /// How far below the top of the screen a file drag opens the island.
+    static let dragApproachDistance: CGFloat = 150
+
     /// The open island never exceeds this, however large the screen.
     static let maxOpenSize = CGSize(width: 820, height: 336)
     /// ...and never gets shorter than this, or nothing would fit.
@@ -123,7 +124,8 @@ final class NotchState: ObservableObject {
     @Published var hasNotch = false
     @Published var isDropTargeted = false
     /// A file is being dragged over the island: show the "shelf or convert" drop targets.
-    @Published var dragChooser = false
+    /// The island was opened by dragging a file onto it: show the Shelf drop target.
+    @Published var fileDrag = false
     @Published var toast: NotchToast?
 
     /// Reasons the island must stay open even if the pointer leaves
@@ -156,10 +158,16 @@ final class NotchController: NSObject {
     private var intent = HoverIntent()
     /// Smoke tests pin the open height so screenshots match a real laptop screen.
     var openHeightOverride: CGFloat?
+    /// Smoke tests show the drop target with no real drag in progress.
+    var keepsFileDrag = false
     private var swipeDistance: CGFloat = 0
     private var swipeConsumed = false
     private var lastSwipe = Date.distantPast
     private var dragIdleTicks = 0
+    /// The drag pasteboard's change count while no button is held. If it has
+    /// moved on once the button is down, something with content (a file, an
+    /// image) is being dragged, not a window or a selection rectangle.
+    private var dragBaseline = NSPasteboard(name: .drag).changeCount
     private var toastWork: DispatchWorkItem?
     /// A peek waiting for the current notification to finish (only the latest is kept).
     private var queuedPeek: (NotchToast, TimeInterval)?
@@ -359,10 +367,10 @@ final class NotchController: NSObject {
         if Prefs.shared.showOn == "active" { followScreen() }
         pointerMoved()
         // A drag that ended without a drop: put the normal content back.
-        if state.dragChooser {
+        if state.fileDrag, !keepsFileDrag {
             if NSEvent.pressedMouseButtons & 1 == 0 {
                 dragIdleTicks += 1
-                if dragIdleTicks >= 2 { state.dragChooser = false }
+                if dragIdleTicks >= 2 { state.fileDrag = false }
             } else {
                 dragIdleTicks = 0
             }
@@ -406,6 +414,19 @@ final class NotchController: NSObject {
     }
 
     /// The open island's top strip: the black cap with the tabs and the date.
+    /// Dragging a file up towards the notch opens the island while the pointer is
+    /// still well below the top edge, so you drop on it before reaching the edge
+    /// (where macOS would start Mission Control instead).
+    private func approachingWithFile(_ pointer: CGPoint) -> Bool {
+        guard state.toast == nil || state.toast?.button == nil,
+              NSEvent.pressedMouseButtons & 1 == 1,
+              NSPasteboard(name: .drag).changeCount != dragBaseline else { return false }
+        let width = state.openSize.width
+        let zone = CGRect(x: screenFrame.midX - width / 2, y: screenFrame.maxY - NotchMetrics.dragApproachDistance,
+                          width: width, height: NotchMetrics.dragApproachDistance + 1)
+        return zone.contains(pointer)
+    }
+
     private var topStripRect: CGRect {
         let size = state.openSize
         let band = state.notchSize.height + 30
@@ -439,6 +460,9 @@ final class NotchController: NSObject {
 
     private func pointerMoved() {
         let pointer = NSEvent.mouseLocation
+        if NSEvent.pressedMouseButtons & 1 == 0 {
+            dragBaseline = NSPasteboard(name: .drag).changeCount
+        }
         // Crossing to another display: bring the island along before the
         // pointer reaches the top of it.
         if Prefs.shared.showOn == "pointer", !screenFrame.insetBy(dx: 0, dy: -1).contains(pointer) {
@@ -470,7 +494,7 @@ final class NotchController: NSObject {
 
     /// While closed: open when the pointer has settled on the notch (see HoverIntent).
     private func considerOpening(at pointer: CGPoint) {
-        let inside = triggerRect.contains(pointer)
+        let inside = triggerRect.contains(pointer) || approachingWithFile(pointer)
         if holdShutUntilPointerLeaves {
             guard !inside else { return }
             holdShutUntilPointerLeaves = false
@@ -542,7 +566,7 @@ final class NotchController: NSObject {
         guard state.isOpen else { return }
         state.isOpen = false
         state.isDropTargeted = false
-        state.dragChooser = false
+        state.fileDrag = false
         panel.ignoresMouseEvents = true
         if panel.isKeyWindow {
             // Hand keyboard focus back to whatever app was in front.

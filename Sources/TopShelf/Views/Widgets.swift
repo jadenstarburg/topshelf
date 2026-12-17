@@ -363,8 +363,6 @@ struct WeatherWidget: View {
 struct ShelfWidget: View {
     @ObservedObject var shelf: ShelfModel
     let size: WidgetSize
-    /// Sends an image to the Images tab.
-    let onConvert: (ShelfItem) -> Void
 
     @State private var targeted = false
 
@@ -386,7 +384,7 @@ struct ShelfWidget: View {
                     ScrollView(.vertical, showsIndicators: false) {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 58), spacing: 6)], spacing: 6) {
                             ForEach(shelf.items) { item in
-                                ShelfCell(item: item, shelf: shelf, onConvert: onConvert)
+                                ShelfCell(item: item, shelf: shelf)
                             }
                         }
                     }
@@ -422,7 +420,6 @@ struct ShelfWidget: View {
 private struct ShelfCell: View {
     let item: ShelfItem
     let shelf: ShelfModel
-    let onConvert: (ShelfItem) -> Void
 
     var body: some View {
         VStack(spacing: 2) {
@@ -447,9 +444,6 @@ private struct ShelfCell: View {
             Button("Open") { shelf.open(item) }
             Button("Show in Finder") { shelf.reveal(item) }
             Button("AirDrop…") { shelf.airDrop([item]) }
-            if item.isImage {
-                Button("Convert…") { onConvert(item) }
-            }
             Divider()
             Button("Remove from shelf") { shelf.remove(item) }
         }
@@ -468,51 +462,29 @@ private struct ShelfCell: View {
 
 // MARK: - Drop targets
 
-/// Replaces the island's content while a file is being dragged over it.
-struct DropChooser: View {
+/// Replaces the island's content while a file is being dragged onto it.
+/// The whole island takes the drop (see NotchRootView); this just says where it goes.
+struct ShelfDropTarget: View {
     @ObservedObject var state: NotchState
-    let model: AppModel
-
-    @State private var overShelf = false
-    @State private var overConvert = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            zone(symbol: "tray.and.arrow.down.fill", title: "Hold on the shelf", detail: "Keep it handy and drag it out later", active: overShelf)
-                .onDrop(of: [UTType.fileURL, UTType.image], isTargeted: $overShelf) { providers in
-                    model.shelf.add(providers: providers)
-                    model.showShelf()
-                    state.dragChooser = false
-                    return true
-                }
-            zone(symbol: "wand.and.stars", title: "Convert image", detail: "Resize, change format or remove the background", active: overConvert)
-                .onDrop(of: [UTType.fileURL, UTType.image], isTargeted: $overConvert) { providers in
-                    model.images.add(providers: providers)
-                    state.tab = .images
-                    state.dragChooser = false
-                    return true
-                }
-        }
-    }
-
-    private func zone(symbol: String, title: String, detail: String, active: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        return VStack(spacing: 8) {
-            Image(systemName: symbol)
-                .font(.system(size: 28, weight: .medium))
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let active = state.isDropTargeted
+        VStack(spacing: 8) {
+            Image(systemName: "tray.and.arrow.down.fill")
+                .font(.system(size: 30, weight: .medium))
                 .foregroundStyle(active ? Theme.accent : Theme.secondary)
-            Text(title)
-                .font(.system(size: 14, weight: .semibold))
-            Text(detail)
+                .symbolEffect(.bounce, value: active)
+            Text("Drop to add to Shelf")
+                .font(.system(size: 15, weight: .semibold))
+            Text("Drag it back out whenever you need it")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.tertiary)
-                .multilineTextAlignment(.center)
         }
-        .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(active ? Theme.cardStrong : Theme.widget, in: shape)
         .overlay(shape.strokeBorder(active ? Theme.accent : Color.white.opacity(0.14), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
-        .contentShape(shape)
+        .animation(.snappy(duration: 0.18), value: active)
     }
 }
 

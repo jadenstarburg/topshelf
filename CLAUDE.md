@@ -53,7 +53,7 @@ git config core.hooksPath scripts/git-hooks
 | `Sources/TopShelf/Home` | Widget layout model (`HomeLayout`, `WidgetKind`) and the timer, weather, shelf, reminders, clipboard models |
 | `Sources/TopShelf/Inbox` | Notification and Messages readers (`Sources.swift`), `InboxModel`, Duet helper |
 | `Sources/TopShelf/Agents` | Hook server, hook installer, session store, terminal typing, cloud sessions |
-| `Sources/TopShelf/Music`, `Calendar`, `Images` | One model each |
+| `Sources/TopShelf/Music`, `Calendar` | One model each |
 | `Sources/TopShelf/System` | Hardware and system state: `PowerModel` (battery and charger, IOKit), `LevelsModel` (volume via CoreAudio, brightness via private DisplayServices), `AudioOutputModel` (list and switch sound outputs, CoreAudio) |
 | `Sources/TopShelf/App` | `AppModel` (wires everything), `AppDelegate`, `SmokeTest` |
 | `Sources/topshelf-hook` | Tiny CLI that agent hooks run; forwards to the app over a unix socket |
@@ -92,6 +92,7 @@ Adding a Home widget: a `case` in `WidgetKind`, a view, and a `case` in `WidgetH
 - Meeting countdown in the ears (and pill) only for events with a video link: orange to the start from 15 minutes out, green to the end while it's on.
 - Inbox reads the notification and Messages databases with Full Disk Access; the owner turns off system banners per app themselves.
 - Inbox tab is texts and email only; every other notification goes in the Notifications tab. Email is decided by app (`InboxModel.mailApps`) or a web-mail site named in a browser notification.
+- No Images tab or image converter (the owner had it removed). Anything dropped on the island goes on the Shelf, and a file drag opens the island 150 pt below the top of the screen so the drop happens before macOS's Mission Control edge.
 - Claude Duet: no chat in the notch (Duet has no interface for other apps). Its notifications show in the Inbox and the Duet widget opens the app. No Duet button in the tab strip (the owner had it removed).
 - Cloud Claude Code sessions: pinned by link, message via `claude -p ... --cloud <id>`, no live status (no API for it).
 
@@ -108,4 +109,4 @@ Expect these to break on some macOS update, and check them first when the owner 
 
 ## What has never been verified on real hardware
 
-CI has no notch, no Full Disk Access and no real data, so these were only exercised with sample data or not at all: reading the real notification and Messages databases, sending a text, real Claude Code and Codex hook sessions and typed replies, background removal, swipe paging, the drag-and-drop chooser, the timer sound, how the glass looks over a wallpaper, and the island following the pointer or active window onto an external display (Settings > Show on). Treat the owner's first report on any of these as new information, not as user error.
+CI has no notch, no Full Disk Access and no real data, so these were only exercised with sample data or not at all: reading the real notification and Messages databases, sending a text, real Claude Code and Codex hook sessions and typed replies, swipe paging, opening early for a file drag (`approachingWithFile`), the timer sound, how the glass looks over a wallpaper, and the island following the pointer or active window onto an external display (Settings > Show on). Treat the owner's first report on any of these as new information, not as user error.

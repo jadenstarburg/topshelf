@@ -148,8 +148,17 @@ final class SmokeTest {
             }),
             ("notifications", { notch.tab = .notifications }),
             ("agents", { notch.tab = .agents }),
-            ("images", { notch.tab = .images }),
-            ("settings", { notch.tab = .settings }),
+            // A file dragged onto the notch.
+            ("drop", {
+                notch.tab = .home
+                self.controller.keepsFileDrag = true
+                notch.fileDrag = true
+            }),
+            ("settings", {
+                self.controller.keepsFileDrag = false
+                notch.fileDrag = false
+                notch.tab = .settings
+            }),
         ]
         for (name, action) in steps {
             delay += 0.3

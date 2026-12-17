@@ -218,7 +218,7 @@ struct NotchRootView: View {
             .frame(width: size.width, height: size.height, alignment: .top)
             .clipShape(shape)
             .overlay {
-                if state.isDropTargeted, !state.dragChooser {
+                if state.isDropTargeted, !state.fileDrag {
                     shape.stroke(Theme.accent, lineWidth: 2)
                 }
             }
@@ -242,19 +242,19 @@ struct NotchRootView: View {
                 }
             }
             .opacity(visible ? 1 : 0)
-            // Fallback target; while a drag is in progress the DropChooser's zones sit on top.
+            // Anything dropped anywhere on the island goes on the Shelf.
             .onDrop(of: [UTType.fileURL, UTType.image], isTargeted: $state.isDropTargeted) { providers in
-                model.images.add(providers: providers)
-                state.tab = .images
-                state.dragChooser = false
+                model.shelf.add(providers: providers)
+                model.showShelf()
+                state.fileDrag = false
                 return true
             }
             .onChange(of: state.isDropTargeted) { _, targeted in
-                if targeted, state.isOpen { state.dragChooser = true }
+                if targeted, state.isOpen { state.fileDrag = true }
             }
 
             // The tabs float in their own glass pill under the open island.
-            if open, !state.dragChooser {
+            if open, !state.fileDrag {
                 FloatingTabBar(state: state, agents: agents, inbox: inbox, prefs: Prefs.shared, closeIsland: { model.controller?.close() })
                     .padding(.top, state.openSize.height + NotchMetrics.tabBarGap)
                     .transition(.asymmetric(
@@ -591,7 +591,7 @@ struct ExpandedView: View {
             DateBadge()
             // Leave the middle free: on a notched Mac that's where the camera housing is.
             Spacer(minLength: state.notchSize.width + 12)
-            if state.tab == .home, !state.dragChooser {
+            if state.tab == .home, !state.fileDrag {
                 HomePager(layout: layout)
             } else {
                 Text(state.tab.label)
@@ -603,8 +603,8 @@ struct ExpandedView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if state.dragChooser {
-            DropChooser(state: state, model: model)
+        if state.fileDrag {
+            ShelfDropTarget(state: state)
         } else {
             tabContent
         }
@@ -620,8 +620,6 @@ struct ExpandedView: View {
             InboxView(state: state, inbox: inbox, section: .notifications)
         case .agents:
             AgentsView(state: state, store: agents, cloud: model.cloud)
-        case .images:
-            ImagesView(model: model.images)
         case .settings:
             SettingsView(prefs: Prefs.shared, calendar: model.calendar, nowPlaying: model.nowPlaying, weather: model.weather, layout: layout, inbox: inbox)
         }
