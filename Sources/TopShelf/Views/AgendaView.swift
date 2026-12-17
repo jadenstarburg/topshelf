@@ -17,14 +17,6 @@ struct AgendaWidget: View {
     @State private var adding = false
     @State private var draft = ""
     @FocusState private var focused: Bool
-    @Environment(\.widgetWidth) private var widgetWidth
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Width of the grid while a drag or spring-back is in progress. nil means
-    /// "use the saved width". It can sit past the limits (the rubber band).
-    @State private var liveGridWidth: CGFloat?
-    /// Width when the drag was grabbed, so the grid follows the pointer 1:1.
-    @State private var dragStartWidth: CGFloat?
-    @State private var inDetent = false
 
     private let cal = Calendar.current
 
@@ -46,17 +38,7 @@ struct AgendaWidget: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if size == .wide {
-                HStack(alignment: .top, spacing: 12) {
-                    MonthGrid(month: $month, selected: $selected, busyDays: busyDays, onAdd: startAdding)
-                        // The width is the owner's choice (drag the handle), not
-                        // the island's height: a taller island makes the month
-                        // taller, and the list keeps the rest.
-                        .frame(width: liveGridWidth ?? limited(CGFloat(Prefs.shared.agendaGridWidth)))
-                    SplitHandle(
-                        onDrag: dragChanged,
-                        onEnd: dragEnded,
-                        onReset: resetWidth
-                    )
+                MonthSplit(state: state, month: $month, selected: $selected, busyDays: busyDays, onAdd: startAdding) { _ in
                     agendaColumn
                 }
             } else {
@@ -70,98 +52,7 @@ struct AgendaWidget: View {
         .onChange(of: calendar.events) { _, _ in load() }
         .onChange(of: draft) { _, _ in updateLock() }
         .onChange(of: focused) { _, _ in updateLock() }
-        .onDisappear {
-            state.setLock("agenda", false)
-            state.setLock("agenda-split", false)
-        }
-    }
-
-    // MARK: Dragging the split
-
-    private static let minGrid: CGFloat = 154
-    private static let maxGrid: CGFloat = 300
-    private static let minList: CGFloat = 150
-    /// The handle's 12 pt hit area plus the HStack's two 12 pt gaps.
-    private static let splitChrome: CGFloat = 12 + 12 * 2
-    private static let detentRange: CGFloat = 5
-
-    /// The widest grid this widget can hold while the list keeps its minimum.
-    /// A narrow island can push this below the 154 minimum; then the minimum
-    /// wins, since the grid cannot get smaller than its seven columns.
-    private var upperLimit: CGFloat {
-        let room = widgetWidth - Self.splitChrome - Self.minList
-        return max(Self.minGrid, min(Self.maxGrid, room))
-    }
-
-    /// A width forced into what fits right now. The saved value is left alone,
-    /// so a narrow island does not permanently shrink the owner's choice.
-    private func limited(_ width: CGFloat) -> CGFloat {
-        min(upperLimit, max(Self.minGrid, width))
-    }
-
-    /// Past a limit the grid gives a little, with more resistance the further
-    /// it is pulled, instead of stopping dead.
-    private func rubberBanded(_ width: CGFloat) -> CGFloat {
-        let low = Self.minGrid, high = upperLimit
-        let dimension: CGFloat = 60
-        func give(_ over: CGFloat) -> CGFloat { over * dimension * 0.55 / (dimension + 0.55 * abs(over)) }
-        if width < low { return low + give(width - low) }
-        if width > high { return high + give(width - high) }
-        return width
-    }
-
-    private var settle: Animation {
-        reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.3, dampingFraction: 1)
-    }
-
-    private func dragChanged(_ translation: CGFloat) {
-        if dragStartWidth == nil {
-            dragStartWidth = liveGridWidth ?? limited(CGFloat(Prefs.shared.agendaGridWidth))
-            state.setLock("agenda-split", true)
-        }
-        var width = (dragStartWidth ?? MonthGrid.width) + translation
-        // Snap to the default when close, with one tick on arriving.
-        let near = abs(width - MonthGrid.width) <= Self.detentRange
-            && MonthGrid.width >= Self.minGrid && MonthGrid.width <= upperLimit
-        if near {
-            width = MonthGrid.width
-            if !inDetent, Prefs.shared.hapticOnOpen {
-                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-            }
-        }
-        inDetent = near
-        // No animation while dragging: the grid stays under the pointer.
-        var instant = Transaction()
-        instant.disablesAnimations = true
-        withTransaction(instant) { liveGridWidth = rubberBanded(width) }
-        // The saved width is written once, when the drag ends. Saving on every
-        // movement would redraw everything that watches the preferences.
-    }
-
-    private func dragEnded() {
-        let final = limited(liveGridWidth ?? CGFloat(Prefs.shared.agendaGridWidth))
-        Prefs.shared.agendaGridWidth = Double(final)
-        withAnimation(settle) { liveGridWidth = final }
-        finishDrag()
-        // Hand control back to the saved width once the spring has settled.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            if dragStartWidth == nil { liveGridWidth = nil }
-        }
-    }
-
-    private func resetWidth() {
-        Prefs.shared.agendaGridWidth = Double(MonthGrid.width)
-        withAnimation(settle) { liveGridWidth = limited(MonthGrid.width) }
-        finishDrag()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            if dragStartWidth == nil { liveGridWidth = nil }
-        }
-    }
-
-    private func finishDrag() {
-        dragStartWidth = nil
-        inDetent = false
-        state.setLock("agenda-split", false)
+        .onDisappear { state.setLock("agenda", false) }
     }
 
     // MARK: The list
@@ -200,7 +91,7 @@ struct AgendaWidget: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(days, id: \.day) { entry in
-                            Text(dayTitle(entry.day))
+                            Text(Self.dayTitle(entry.day))
                                 .font(.system(size: TextSize.caption, weight: .semibold))
                                 .foregroundStyle(Theme.tertiary)
                                 .padding(.top, entry.day == days.first?.day ? 0 : 4)
@@ -307,11 +198,7 @@ struct AgendaWidget: View {
         let today = cal.startOfDay(for: Date())
         return (0..<7).compactMap { offset -> DayEntry? in
             guard let day = cal.date(byAdding: .day, value: offset, to: selected) else { return nil }
-            let dayEvents = events.filter { event in
-                event.isAllDay
-                    ? event.start <= day && event.end > day
-                    : cal.isDate(event.start, inSameDayAs: day)
-            }
+            let dayEvents = events.filter { Self.event($0, isOn: day) }
             let dayReminders = reminders.items.filter { item in
                 guard let due = item.due else { return false }
                 if cal.isDate(due, inSameDayAs: day) { return true }
@@ -331,6 +218,14 @@ struct AgendaWidget: View {
         }
     }
 
+    /// All-day events cover every day they span; timed ones belong to the day
+    /// they start.
+    static func event(_ event: CalEvent, isOn day: Date) -> Bool {
+        event.isAllDay
+            ? event.start <= day && event.end > day
+            : Calendar.current.isDate(event.start, inSameDayAs: day)
+    }
+
     /// Days in the shown month with an event or a reminder, for the grid's dots.
     private var busyDays: Set<Date> {
         var days = Set(events.map { cal.startOfDay(for: $0.start) })
@@ -338,7 +233,9 @@ struct AgendaWidget: View {
         return days
     }
 
-    private func dayTitle(_ day: Date) -> String {
+    /// Also titles the Calendar widget's days at Wide, so both read the same.
+    static func dayTitle(_ day: Date) -> String {
+        let cal = Calendar.current
         let week = cal.component(.weekOfYear, from: day)
         if cal.isDateInToday(day) { return "TODAY (WK. \(week))" }
         if cal.isDateInTomorrow(day) { return "TOMORROW (WK. \(week))" }
@@ -349,11 +246,7 @@ struct AgendaWidget: View {
 
     /// Fetches the whole grid's six weeks plus the week after the picked day.
     private func load() {
-        let gridStart = MonthGrid.gridStart(for: month)
-        let gridEnd = cal.date(byAdding: .day, value: 42, to: gridStart) ?? gridStart
-        let agendaEnd = cal.date(byAdding: .day, value: 7, to: selected) ?? selected
-        let start = min(gridStart, selected)
-        let end = max(gridEnd, agendaEnd)
+        let (start, end) = MonthGrid.loadRange(month: month, selected: selected)
         calendar.loadRange(from: start, to: end) { found in
             if found != events { events = found }
         }
@@ -384,13 +277,150 @@ struct AgendaWidget: View {
     }
 }
 
+/// The month grid, the draggable divider and, to the right, whatever list the
+/// widget shows for the picked day. Calendar & Reminders and the Calendar
+/// widget both use it at Wide, so they share one saved grid width
+/// (`Prefs.agendaGridWidth`) and line up exactly when they sit on one page.
+struct MonthSplit<Content: View>: View {
+    @ObservedObject var state: NotchState
+    @Binding var month: Date
+    @Binding var selected: Date
+    let busyDays: Set<Date>
+    /// The grid's + button; nil hides it (the Calendar widget can't add events).
+    var onAdd: (() -> Void)? = nil
+    /// Keeps the island open mid-drag. Each widget passes its own, so one
+    /// widget going away never releases the other's lock.
+    var lockKey = "agenda-split"
+    /// The list beside the grid. It gets the width left over for it, for rows
+    /// that change their layout when space is tight.
+    @ViewBuilder let content: (CGFloat) -> Content
+
+    @Environment(\.widgetWidth) private var widgetWidth
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Watched so a width saved by dragging in one widget moves the other too.
+    @ObservedObject private var prefs = Prefs.shared
+    /// Width of the grid while a drag or spring-back is in progress. nil means
+    /// "use the saved width". It can sit past the limits (the rubber band).
+    @State private var liveGridWidth: CGFloat?
+    /// Width when the drag was grabbed, so the grid follows the pointer 1:1.
+    @State private var dragStartWidth: CGFloat?
+    @State private var inDetent = false
+
+    var body: some View {
+        // The width is the owner's choice (drag the handle), not the island's
+        // height: a taller island makes the month taller, and the list keeps
+        // the rest.
+        let gridWidth = liveGridWidth ?? limited(CGFloat(prefs.agendaGridWidth))
+        HStack(alignment: .top, spacing: 12) {
+            MonthGrid(month: $month, selected: $selected, busyDays: busyDays, onAdd: onAdd)
+                .frame(width: gridWidth)
+            SplitHandle(
+                onDrag: dragChanged,
+                onEnd: dragEnded,
+                onReset: resetWidth
+            )
+            content(max(0, widgetWidth - Self.splitChrome - gridWidth))
+        }
+        .onDisappear { state.setLock(lockKey, false) }
+    }
+
+    // MARK: Dragging the split
+
+    private static var minGrid: CGFloat { 154 }
+    private static var maxGrid: CGFloat { 300 }
+    private static var minList: CGFloat { 150 }
+    /// The handle's 12 pt hit area plus the HStack's two 12 pt gaps.
+    private static var splitChrome: CGFloat { 12 + 12 * 2 }
+    private static var detentRange: CGFloat { 5 }
+
+    /// The widest grid this widget can hold while the list keeps its minimum.
+    /// A narrow island can push this below the 154 minimum; then the minimum
+    /// wins, since the grid cannot get smaller than its seven columns.
+    private var upperLimit: CGFloat {
+        let room = widgetWidth - Self.splitChrome - Self.minList
+        return max(Self.minGrid, min(Self.maxGrid, room))
+    }
+
+    /// A width forced into what fits right now. The saved value is left alone,
+    /// so a narrow island does not permanently shrink the owner's choice.
+    private func limited(_ width: CGFloat) -> CGFloat {
+        min(upperLimit, max(Self.minGrid, width))
+    }
+
+    /// Past a limit the grid gives a little, with more resistance the further
+    /// it is pulled, instead of stopping dead.
+    private func rubberBanded(_ width: CGFloat) -> CGFloat {
+        let low = Self.minGrid, high = upperLimit
+        let dimension: CGFloat = 60
+        func give(_ over: CGFloat) -> CGFloat { over * dimension * 0.55 / (dimension + 0.55 * abs(over)) }
+        if width < low { return low + give(width - low) }
+        if width > high { return high + give(width - high) }
+        return width
+    }
+
+    private var settle: Animation {
+        reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.3, dampingFraction: 1)
+    }
+
+    private func dragChanged(_ translation: CGFloat) {
+        if dragStartWidth == nil {
+            dragStartWidth = liveGridWidth ?? limited(CGFloat(prefs.agendaGridWidth))
+            state.setLock(lockKey, true)
+        }
+        var width = (dragStartWidth ?? MonthGrid.width) + translation
+        // Snap to the default when close, with one tick on arriving.
+        let near = abs(width - MonthGrid.width) <= Self.detentRange
+            && MonthGrid.width >= Self.minGrid && MonthGrid.width <= upperLimit
+        if near {
+            width = MonthGrid.width
+            if !inDetent, Prefs.shared.hapticOnOpen {
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            }
+        }
+        inDetent = near
+        // No animation while dragging: the grid stays under the pointer.
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { liveGridWidth = rubberBanded(width) }
+        // The saved width is written once, when the drag ends. Saving on every
+        // movement would redraw everything that watches the preferences.
+    }
+
+    private func dragEnded() {
+        let final = limited(liveGridWidth ?? CGFloat(prefs.agendaGridWidth))
+        prefs.agendaGridWidth = Double(final)
+        withAnimation(settle) { liveGridWidth = final }
+        finishDrag()
+        // Hand control back to the saved width once the spring has settled.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            if dragStartWidth == nil { liveGridWidth = nil }
+        }
+    }
+
+    private func resetWidth() {
+        prefs.agendaGridWidth = Double(MonthGrid.width)
+        withAnimation(settle) { liveGridWidth = limited(MonthGrid.width) }
+        finishDrag()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            if dragStartWidth == nil { liveGridWidth = nil }
+        }
+    }
+
+    private func finishDrag() {
+        dragStartWidth = nil
+        inDetent = false
+        state.setLock(lockKey, false)
+    }
+}
+
 /// The month grid: weekday letters, six weeks of days, today in a red circle,
 /// the picked day highlighted, a dot under days with something on.
 struct MonthGrid: View {
     @Binding var month: Date
     @Binding var selected: Date
     let busyDays: Set<Date>
-    let onAdd: () -> Void
+    /// nil leaves the + out of the header.
+    var onAdd: (() -> Void)? = nil
 
     @Environment(\.widgetHeight) private var height
 
@@ -427,7 +457,9 @@ struct MonthGrid: View {
                     .font(.system(size: TextSize.label, weight: .bold))
                     .foregroundStyle(Theme.danger)
                     .lineLimit(1)
-                IconButton(symbol: "plus.circle.fill", size: 12, help: "Add a reminder", action: onAdd)
+                if let onAdd {
+                    IconButton(symbol: "plus.circle.fill", size: 12, help: "Add a reminder", action: onAdd)
+                }
                 Spacer(minLength: 0)
                 IconButton(symbol: "chevron.left", size: 10, help: "Previous month") { shift(-1) }
                 IconButton(symbol: "chevron.right", size: 10, help: "Next month") { shift(1) }
@@ -517,6 +549,16 @@ struct MonthGrid: View {
         let letters = cal.veryShortStandaloneWeekdaySymbols
         let first = cal.firstWeekday - 1
         return Array(letters[first...] + letters[..<first])
+    }
+
+    /// What a widget with a grid needs fetched: the grid's six weeks plus the
+    /// week after the picked day (which can fall past the grid).
+    static func loadRange(month: Date, selected: Date) -> (Date, Date) {
+        let cal = Calendar.current
+        let gridStart = gridStart(for: month)
+        let gridEnd = cal.date(byAdding: .day, value: 42, to: gridStart) ?? gridStart
+        let agendaEnd = cal.date(byAdding: .day, value: 7, to: selected) ?? selected
+        return (min(gridStart, selected), max(gridEnd, agendaEnd))
     }
 
     /// The first day shown: the start of the week holding the 1st of the month.

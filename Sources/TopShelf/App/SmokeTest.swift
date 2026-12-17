@@ -82,15 +82,40 @@ final class SmokeTest {
         delay += 1.2
         after(delay) { self.snapshot("peek-agent") }
         delay += 2
-        // A meeting reminder: the wider peek with a Join button.
-        after(delay) {
-            let event = CalEvent(id: "m", title: "Weekly sync", start: Date().addingTimeInterval(4 * 60 + 30), end: Date().addingTimeInterval(34 * 60), isAllDay: false, color: .systemBlue, location: nil, joinURL: URL(string: "https://meet.google.com/abc-defg-hij"), calendarID: "a")
-            self.controller.showToast(AppModel.meetingPeek(event, now: Date()), seconds: 4)
+        // A video meeting in the ears, in each of its states. The sample
+        // calendar comes back afterwards for the Home screenshots.
+        let sampleEvents = model.calendar.events
+        func meeting(_ id: String, startsIn start: TimeInterval, lasts minutes: Double = 30) -> CalEvent {
+            CalEvent(id: id, title: "Weekly sync", start: Date().addingTimeInterval(start), end: Date().addingTimeInterval(start + minutes * 60), isAllDay: false, color: .systemBlue, location: nil, joinURL: URL(string: "https://meet.google.com/abc-defg-hij"), calendarID: "a")
         }
-        // A peek that follows another toast takes about a second to draw.
-        delay += 1.8
-        after(delay) { self.snapshot("peek-meeting") }
-        delay += 2
+        let earSteps: [(String, () -> [CalEvent])] = [
+            // Ten minutes out: video icon and an orange countdown.
+            ("ears-meeting", { [meeting("ears-1", startsIn: 10 * 60)] }),
+            // A minute and a half out: the left ear is the Join button.
+            ("ears-join", { [meeting("ears-2", startsIn: 90)] }),
+            // Started three minutes ago and not joined: Join stays, "Now".
+            ("ears-join-late", { [meeting("ears-3", startsIn: -3 * 60)] }),
+            // Joined: green icon, green countdown to the end.
+            ("ears-joined", {
+                let event = meeting("ears-4", startsIn: -20 * 60, lasts: 43)
+                self.model.calendar.settle(event)
+                return [event]
+            }),
+        ]
+        for (name, events) in earSteps {
+            after(delay) {
+                self.model.calendar.events = events()
+                self.model.calendar.refreshNextMeeting()
+            }
+            delay += 1.2
+            after(delay) { self.snapshot(name) }
+            delay += 0.3
+        }
+        after(delay) {
+            self.model.calendar.events = sampleEvents
+            self.model.calendar.refreshNextMeeting()
+        }
+        delay += 0.5
         // A level peek, the way a volume key press shows.
         after(delay) {
             self.controller.showToast(AppModel.levelPeek(LevelChange(kind: .volume, level: 0.62)), seconds: 2.5)
@@ -103,6 +128,11 @@ final class SmokeTest {
         // Sample pages are added below; never save them over the real layout.
         layout.persists = false
         let notch = model.notch
+        // Some steps flip the Inbox filter and the Settings category, which save
+        // to the real preferences; these are put back once the steps are done.
+        let prefs = Prefs.shared
+        let savedUnreadOnly = prefs.inboxUnreadOnly
+        let savedCategory = prefs.settingsCategory
         let steps: [(String, () -> Void)] = [
             ("home", {
                 self.controller.peek(tab: .home, seconds: 120)
@@ -192,6 +222,11 @@ final class SmokeTest {
                 ]))
                 layout.select(layout.pages.count - 1)
             }),
+            // The Calendar widget alone at Wide: month grid, divider, event list.
+            ("sizes-wide-calendar-only", {
+                layout.pages.append(HomePage(name: "Calendar", slots: [WidgetSlot(kind: .calendar, size: .wide)]))
+                layout.select(layout.pages.count - 1)
+            }),
         ] + SmokeTest.widePages.map { kinds in
             ("sizes-wide-\(kinds[0].rawValue)", {
                 layout.pages.append(HomePage(name: "Wide", slots: [WidgetSlot(kind: kinds[0], size: .wide)] + kinds.dropFirst().map { WidgetSlot(kind: $0, size: .medium) }))
@@ -202,10 +237,13 @@ final class SmokeTest {
                 layout.select(0)
                 layout.editing = true
             }),
+            // The Inbox on its default Unread view, then with All.
             ("inbox", {
                 layout.editing = false
+                prefs.inboxUnreadOnly = true
                 notch.tab = .inbox
             }),
+            ("inbox-all", { prefs.inboxUnreadOnly = false }),
             ("notifications", { notch.tab = .notifications }),
             ("agents", { notch.tab = .agents }),
             // A file dragged onto the notch.
@@ -217,9 +255,12 @@ final class SmokeTest {
             ("settings", {
                 self.controller.keepsFileDrag = false
                 notch.fileDrag = false
+                prefs.settingsCategory = SettingsCategory.general.rawValue
                 notch.tab = .settings
             }),
-        ]
+        ] + SettingsCategory.allCases.filter { $0 != .general }.map { category in
+            ("settings-\(category.rawValue)", { prefs.settingsCategory = category.rawValue })
+        }
         for (name, action) in steps where SmokeTest.only.map({ name.hasPrefix($0) || name == "home" }) ?? true {
             delay += 0.3
             after(delay, action)
@@ -229,6 +270,10 @@ final class SmokeTest {
 
         // Hold on Home so CI can take a real screen capture (the only way to see the glass).
         after(delay + 0.3) {
+            // Put back the two settings the steps above flipped; they save to
+            // the owner's real preferences.
+            prefs.inboxUnreadOnly = savedUnreadOnly
+            prefs.settingsCategory = savedCategory
             notch.tab = .home
             layout.select(0)
             print("SMOKE hold")
@@ -250,12 +295,12 @@ final class SmokeTest {
             self.model.notch.hasNotch = false
         }
         after(delay + 14) { self.snapshot("pill") }
-        // In a video meeting: the
-        // pill counts down to the meeting's end.
+        // A video meeting about to start: the pill widens for its Join button
+        // and counts down to the start.
         after(delay + 14.2) {
             let now = Date()
             self.model.calendar.events = [
-                CalEvent(id: "live", title: "Design review", start: now.addingTimeInterval(-20 * 60), end: now.addingTimeInterval(23 * 60), isAllDay: false, color: .systemBlue, location: nil, joinURL: URL(string: "https://zoom.us/j/123"), calendarID: "a"),
+                CalEvent(id: "live", title: "Design review", start: now.addingTimeInterval(90), end: now.addingTimeInterval(31 * 60), isAllDay: false, color: .systemBlue, location: nil, joinURL: URL(string: "https://zoom.us/j/123"), calendarID: "a"),
             ]
             // Agent sessions stay: CI checks for them at the end, and with agent
             // alerts off (the default) they don't take an ear anyway.

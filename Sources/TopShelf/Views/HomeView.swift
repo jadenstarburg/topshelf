@@ -131,7 +131,7 @@ struct WidgetHost: View {
         case .music:
             NowPlayingView(model: model.nowPlaying, outputs: model.audioOutputs, size: slot.size)
         case .calendar:
-            CalendarView(model: model.calendar, size: slot.size)
+            CalendarView(state: state, model: model.calendar, size: slot.size)
         case .agents:
             AgentsWidget(state: state, agents: model.agents, size: slot.size)
         case .inbox:
@@ -634,6 +634,7 @@ struct PlaybackBar: View {
 // MARK: - Calendar
 
 struct CalendarView: View {
+    @ObservedObject var state: NotchState
     @ObservedObject var model: CalendarModel
     var size: WidgetSize = .large
     @Environment(\.widgetHeight) private var height
@@ -641,8 +642,13 @@ struct CalendarView: View {
     var body: some View {
         switch model.access {
         case .granted:
-            TimelineView(.periodic(from: .now, by: 30)) { context in
-                agenda(now: context.date)
+            if size == .wide {
+                // Wide has room for the month beside the list (CalendarMonthView.swift).
+                CalendarMonthView(state: state, model: model)
+            } else {
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    agenda(now: context.date)
+                }
             }
         case .unknown:
             prompt(
@@ -761,7 +767,7 @@ struct EventRow: View {
                     }
                     if narrow, let url = join {
                         Spacer(minLength: 2)
-                        Button { NSWorkspace.shared.open(url) } label: {
+                        Button { CalendarModel.join(event, url: url) } label: {
                             Image(systemName: "video.fill")
                                 .font(.system(size: 8, weight: .bold))
                                 .foregroundStyle(.white)
@@ -778,7 +784,7 @@ struct EventRow: View {
             Spacer(minLength: narrow ? 0 : 4)
             if !narrow, let url = join {
                 PillButton(title: compact ? "" : "Join", symbol: "video.fill", tint: Theme.accent) {
-                    NSWorkspace.shared.open(url)
+                    CalendarModel.join(event, url: url)
                 }
             }
         }

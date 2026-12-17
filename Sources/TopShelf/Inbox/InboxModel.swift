@@ -94,6 +94,8 @@ final class InboxModel: NSObject, ObservableObject {
     private var seenRowIDs: [String: Int64] = [:]
     private var seenNotificationIDs = Set<String>()
     private var dismissedIDs = Set<String>()
+    /// The row last shown in a detail pane (see `belongsInUnread`).
+    private var openedID: String?
     private let launchedAt = Date()
 
     func start() {
@@ -361,8 +363,38 @@ final class InboxModel: NSObject, ObservableObject {
 
     // MARK: - Actions
 
+    /// Whether a row belongs in the Inbox tab's Unread view.
+    ///
+    /// A text counts while Messages still marks one of its incoming messages
+    /// unread and you haven't opened the conversation here since it arrived;
+    /// email (a notification) counts until you open it here. Unlike the dot and
+    /// the tab-bar badge there's no 12-hour window, so an older text you never
+    /// read still shows up.
+    ///
+    /// The row on show in the detail pane always stays, even though showing it
+    /// marks it read: otherwise opening the tab would show the newest unread
+    /// row, mark it read, drop it, show the next one, and so on until the list
+    /// was empty. It also keeps the list from jumping while you read.
+    func belongsInUnread(_ item: InboxItem) -> Bool {
+        if item.id == openedID || item.id == selection { return true }
+        return awaitsReading(item)
+    }
+
+    /// Unread in the sense of `belongsInUnread`, ignoring which row is open.
+    func awaitsReading(_ item: InboxItem) -> Bool {
+        switch item.source {
+        case .conversation(let conversation):
+            let seen = seenRowIDs[conversation.id] ?? 0
+            return conversation.messages.contains { !$0.isFromMe && !$0.isRead && $0.id > seen }
+        case .notification(let notification):
+            return !seenNotificationIDs.contains(notification.id)
+        }
+    }
+
     /// Call when a row is shown in the detail pane.
     func markSeen(_ item: InboxItem) {
+        // Recorded before the row turns read, so the Unread view keeps it.
+        openedID = item.id
         switch item.source {
         case .conversation(let conversation):
             let newest = conversation.messages.last?.id ?? 0

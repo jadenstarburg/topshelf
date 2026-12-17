@@ -4,13 +4,10 @@ import SwiftUI
 /// small happens (a new song, a timer finishing), then tucks away. One line: an
 /// icon, the title in bold, then the detail. Reaching for it opens the island on
 /// what it was about (see `ToastTarget`). A level peek (volume, brightness)
-/// shows a bar and a percentage instead of text. A peek with a button (Join) is
-/// clickable instead: the button does its thing, anywhere else opens the island.
+/// shows a bar and a percentage instead of text.
 struct PeekStripView: View {
     let toast: NotchToast
     let notchHeight: CGFloat
-    var openIsland: () -> Void = {}
-    var press: (URL) -> Void = { _ in }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -41,15 +38,6 @@ struct PeekStripView: View {
                         .font(.system(size: TextSize.body, weight: .semibold))
                         .lineLimit(1)
                         .layoutPriority(1)
-                    if let start = toast.countdown {
-                        TimelineView(.periodic(from: .now, by: 1)) { context in
-                            Text(PeekStripView.countdown(to: start, now: context.date))
-                                .font(.system(size: TextSize.body, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(Theme.attention)
-                                .lineLimit(1)
-                                .fixedSize()
-                        }
-                    }
                     if !toast.body.isEmpty {
                         Text(toast.body)
                             .font(.system(size: TextSize.body))
@@ -58,29 +46,11 @@ struct PeekStripView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                if let button = toast.button {
-                    PillButton(title: button.title, symbol: button.symbol, tint: Theme.accent) {
-                        press(button.url)
-                    }
-                    .fixedSize()
-                }
             }
             .padding(.horizontal, 14 + NotchMetrics.closedTopRadius)
             .frame(maxHeight: .infinity)
         }
         .foregroundStyle(.white)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if toast.button != nil { openIsland() }
-        }
-    }
-}
-
-extension PeekStripView {
-    /// "in 1:45", then "now" once it has started.
-    static func countdown(to start: Date, now: Date) -> String {
-        let left = Int(start.timeIntervalSince(now).rounded(.up))
-        return left > 0 ? String(format: "in %d:%02d", left / 60, left % 60) : "now"
     }
 }
 

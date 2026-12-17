@@ -8,16 +8,28 @@ struct InboxView: View {
     @ObservedObject var inbox: InboxModel
     let section: InboxSection
 
+    @ObservedObject private var prefs = Prefs.shared
+
     var body: some View {
         if inbox.access == .denied {
             InboxSetup(inbox: inbox)
         } else {
-            let items = inbox.items(in: section)
+            let all = inbox.items(in: section)
+            // Only the Inbox tab filters; Notifications always lists everything.
+            let unreadOnly = section == .inbox && prefs.inboxUnreadOnly
+            let items = unreadOnly ? all.filter(inbox.belongsInUnread) : all
             let selected = items.first(where: { $0.id == inbox.selection }) ?? items.first
             HStack(alignment: .top, spacing: 12) {
-                list(items, selectedID: selected?.id).frame(width: 250)
+                VStack(alignment: .leading, spacing: 6) {
+                    if section == .inbox {
+                        UnreadSwitch(unreadOnly: $prefs.inboxUnreadOnly)
+                    }
+                    list(items, selectedID: selected?.id)
+                }
+                .frame(width: 250)
                 Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1)
-                detail(selected).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                detail(selected, nothingUnread: unreadOnly && !all.isEmpty)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             .onDisappear { state.setLock("reply", false) }
         }
@@ -30,7 +42,7 @@ struct InboxView: View {
                     Button {
                         inbox.selection = item.id
                     } label: {
-                        InboxRow(item: item)
+                        InboxRow(item: dotted(item))
                             .padding(.horizontal, 7)
                             .padding(.vertical, 4)
                             .background(item.id == selectedID ? Theme.cardStrong : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -42,8 +54,15 @@ struct InboxView: View {
         }
     }
 
+    /// In the Inbox tab the dot follows the Unread view's rule, so an older text
+    /// Messages still marks unread (listed under Unread) carries a dot too.
+    private func dotted(_ item: InboxItem) -> InboxItem {
+        guard section == .inbox, !item.unread, inbox.awaitsReading(item) else { return item }
+        return InboxItem(id: item.id, source: item.source, appID: item.appID, title: item.title, preview: item.preview, date: item.date, unread: true)
+    }
+
     @ViewBuilder
-    private func detail(_ item: InboxItem?) -> some View {
+    private func detail(_ item: InboxItem?, nothingUnread: Bool) -> some View {
         if let item {
             switch item.source {
             case .conversation(let conversation):
@@ -53,6 +72,18 @@ struct InboxView: View {
                 NotificationDetail(inbox: inbox, item: item, notification: notification)
                     .id(item.id)
             }
+        } else if nothingUnread {
+            // Everything is read, but there is something to see under All.
+            VStack(spacing: 6) {
+                Image(systemName: "checkmark.circle")
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(Theme.tertiary)
+                Text("Nothing unread")
+                    .font(.system(size: TextSize.body, weight: .medium))
+                    .foregroundStyle(Theme.secondary)
+                PillButton(title: "Show all") { prefs.inboxUnreadOnly = false }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 6) {
                 Image(systemName: section == .inbox ? "tray" : "bell.slash")
@@ -64,6 +95,34 @@ struct InboxView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+}
+
+/// "Unread | All" at the top of the Inbox list. It flips the same setting as
+/// Settings > Inbox > "Show only unread in the Inbox", so the two always agree.
+struct UnreadSwitch: View {
+    @Binding var unreadOnly: Bool
+
+    var body: some View {
+        HStack(spacing: 2) {
+            segment("Unread", on: unreadOnly) { unreadOnly = true }
+            segment("All", on: !unreadOnly) { unreadOnly = false }
+        }
+        .padding(2)
+        .background(Theme.card, in: Capsule())
+    }
+
+    private func segment(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: TextSize.caption, weight: .semibold))
+                .foregroundStyle(on ? Color.white : Theme.secondary)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3)
+                .background(on ? Theme.cardStrong : Color.clear, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(IslandButtonStyle(hover: .capsule))
     }
 }
 

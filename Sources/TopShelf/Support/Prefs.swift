@@ -51,6 +51,12 @@ final class Prefs: ObservableObject {
     @Published var hiddenCalendarIDs: [String] { didSet { defaults.set(hiddenCalendarIDs, forKey: "hiddenCalendarIDs") } }
     /// Flash new notifications and texts in the notch as they arrive.
     @Published var showToasts: Bool { didSet { defaults.set(showToasts, forKey: "showToasts") } }
+    /// The Inbox tab lists only unread texts and email (the switch at the top of
+    /// its list flips this too).
+    @Published var inboxUnreadOnly: Bool { didSet { defaults.set(inboxUnreadOnly, forKey: "inboxUnreadOnly") } }
+    /// The Settings category last looked at (a `SettingsCategory` raw value), so
+    /// Settings reopens where you left it.
+    @Published var settingsCategory: String { didSet { defaults.set(settingsCategory, forKey: "settingsCategory") } }
     /// Two-finger swipes on the notch: down opens, up closes, sideways dismisses a peek.
     @Published var trackpadGestures: Bool { didSet { defaults.set(trackpadGestures, forKey: "trackpadGestures") } }
     /// Keep the last 20 things you copied (in memory only) for the Clipboard widget.
@@ -101,6 +107,8 @@ final class Prefs: ObservableObject {
             "notchHeightAdjustment": 2.0,
             "showOn": "notch",
             "showToasts": true,
+            "inboxUnreadOnly": true,
+            "settingsCategory": "general",
             "peekOnTrackChange": true,
             "powerAlerts": true,
             "meetingPeeks": true,
@@ -132,6 +140,8 @@ final class Prefs: ObservableObject {
         notchHeightAdjustment = store.double(forKey: "notchHeightAdjustment")
         showOn = store.string(forKey: "showOn") ?? "notch"
         showToasts = store.bool(forKey: "showToasts")
+        inboxUnreadOnly = store.bool(forKey: "inboxUnreadOnly")
+        settingsCategory = store.string(forKey: "settingsCategory") ?? "general"
         peekOnTrackChange = store.bool(forKey: "peekOnTrackChange")
         powerAlerts = store.bool(forKey: "powerAlerts")
         meetingPeeks = store.bool(forKey: "meetingPeeks")

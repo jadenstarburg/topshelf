@@ -27,7 +27,6 @@ final class AppModel {
     weak var controller: NotchController?
     private var lastClosed = Date.distantPast
     private var startedAt = Date()
-    private var announcedMeetings = Set<String>()
     private var meetingTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
 
@@ -43,6 +42,20 @@ final class AppModel {
     /// The event the collapsed notch is counting down to, if the setting is on.
     var meetingCountdown: MeetingCountdown? {
         Prefs.shared.meetingPeeks ? calendar.nextMeeting : nil
+    }
+
+    /// The meeting whose Join button is in the left ear right now, if any.
+    var liveJoin: CalEvent? {
+        meetingCountdown.flatMap { $0.joinLive ? $0.event : nil }
+    }
+
+    /// The Join button in the ear was clicked: open the meeting and put the
+    /// button away. The island stays shut until the pointer leaves, since the
+    /// pointer is still sitting on the notch.
+    func joinFromEars(_ event: CalEvent) {
+        controller?.stayShutUntilPointerLeaves()
+        if let url = event.joinURL { CalendarModel.join(event, url: url) }
+        calendar.settle(event)
     }
 
     func start(smokeTest: Bool) {
@@ -97,24 +110,27 @@ final class AppModel {
         }
         if !smokeTest { inbox.start() }
 
-        // Meeting countdown and Join strip: checked every ten seconds and whenever
-        // the calendar changes. Not in the smoke test, which can see a real
-        // calendar on the owner's Mac.
+        // Meeting countdown and Join button in the ears: checked every ten
+        // seconds and whenever the calendar changes. Not in the smoke test,
+        // which can see a real calendar on the owner's Mac.
         if !smokeTest {
             let timer = Timer(timeInterval: 10, repeats: true) { [weak self] _ in
                 self?.calendar.refreshNextMeeting()
-                self?.peekAtMeeting()
             }.relaxed()
             RunLoop.main.add(timer, forMode: .common)
             meetingTimer = timer
             calendar.$events
                 .receive(on: DispatchQueue.main)
-                .sink { [weak self] _ in
-                    self?.calendar.refreshNextMeeting()
-                    self?.peekAtMeeting()
-                }
+                .sink { [weak self] _ in self?.calendar.refreshNextMeeting() }
                 .store(in: &cancellables)
         }
+        // A Join button clicked anywhere (a Calendar widget, the ear) means
+        // you've joined: the ear's Join button stands down.
+        NotificationCenter.default.publisher(for: CalendarModel.joinedNotification)
+            .compactMap { $0.object as? String }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] key in self?.calendar.settle(key: key) }
+            .store(in: &cancellables)
 
         levels.onChange = { [weak self] change in
             guard Prefs.shared.levelPeeks else { return }
@@ -129,6 +145,22 @@ final class AppModel {
             levels.start()
             camera.start()
             audioOutputs.start()
+            // Joining from somewhere else (the Zoom app, a link in an email)
+            // turns the camera or microphone on: take that as joined. Only a
+            // change from off to on counts, so still being in an earlier call
+            // doesn't. Subscribed after `start()`, whose first check already
+            // ran, so whatever was on at launch isn't mistaken for joining.
+            Publishers.Merge(
+                camera.$inUse.removeDuplicates().dropFirst(),
+                camera.$micInUse.removeDuplicates().dropFirst()
+            )
+            .filter { $0 }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, let event = self.liveJoin else { return }
+                self.calendar.settle(event)
+            }
+            .store(in: &cancellables)
         }
 
         // Clipboard history: watched only while the setting is on, and forgotten
@@ -202,6 +234,11 @@ final class AppModel {
     func attach(_ controller: NotchController) {
         self.controller = controller
         controller.showsEars = { [weak self] in self?.showsEars ?? false }
+        controller.joinLive = { [weak self] in self?.liveJoin != nil }
+        controller.dismissJoin = { [weak self] in
+            guard let self, let event = self.liveJoin else { return }
+            self.calendar.settle(event)
+        }
         controller.willOpen = { [weak self] dragging in self?.chooseTab(dragging: dragging) }
         controller.onSwipe = { [weak self] direction in self?.layout.go(by: direction) }
         // Fit the island to the Home page on show. Received on the main queue so
@@ -264,34 +301,6 @@ final class AppModel {
             symbol: "music.note",
             opens: .widget(.music)
         ), seconds: 3)
-    }
-
-    /// A meeting with a video link starts within two minutes: the Join strip slides
-    /// out and stays until a minute after it starts. If the island is open it's
-    /// left for later (you can see the calendar anyway), and tried again on the
-    /// next check while the meeting is still upcoming.
-    private func peekAtMeeting() {
-        guard Prefs.shared.meetingPeeks,
-              let event = CalendarModel.meetingToAnnounce(in: calendar.events, at: Date(), announced: announcedMeetings),
-              let controller else { return }
-        let stay = max(15, event.start.addingTimeInterval(60).timeIntervalSinceNow)
-        if controller.showToast(AppModel.meetingPeek(event, now: Date()), seconds: stay) {
-            announcedMeetings.insert(CalendarModel.announcementKey(event))
-        }
-    }
-
-    static func meetingPeek(_ event: CalEvent, now: Date) -> NotchToast {
-        // The strip counts down live to the start (see PeekStripView).
-        let service = event.joinURL.flatMap { CalendarModel.serviceName(for: $0) }
-        return .peek(
-            id: "meeting-\(CalendarModel.announcementKey(event))",
-            title: event.title,
-            detail: service ?? "",
-            symbol: "video.fill",
-            button: event.joinURL.map { ToastButton(title: "Join", symbol: "video.fill", url: $0) },
-            opens: .widget(.calendar),
-            countdown: event.start
-        )
     }
 
     static func agentFinishedPeek(_ session: AgentSession) -> NotchToast {

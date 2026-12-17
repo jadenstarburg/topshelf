@@ -6,6 +6,10 @@ import EventKit
 struct MeetingCountdown: Equatable {
     let event: CalEvent
     let inProgress: Bool
+    /// The left ear is a Join button: from `meetingLead` before the start until
+    /// you join, swipe it away, or the meeting ends. Joining late keeps it there
+    /// (with "Now" in the other ear) rather than letting it slip away.
+    var joinLive = false
     var target: Date { inProgress ? event.end : event.start }
 }
 
@@ -42,19 +46,69 @@ final class CalendarModel: NSObject, ObservableObject {
     private var timer: Timer?
     private var cancellable: AnyCancellable?
 
-    /// How long before a meeting with a video link its Join strip slides out.
+    /// How long before a meeting with a video link the ear turns into a Join button.
     static let meetingLead: TimeInterval = 2 * 60
     /// How long before an event the collapsed notch starts counting down to it.
     static let countdownLead: TimeInterval = 15 * 60
 
     /// What the collapsed notch (or pill) counts down to: the end of the video
-    /// meeting you're in, or else the start of one within `countdownLead`.
-    /// Kept current by `refreshNextMeeting`.
+    /// meeting you're in, or else the start of one within `countdownLead`, and
+    /// whether its Join button is up. Kept current by `refreshNextMeeting`.
     @Published private(set) var nextMeeting: MeetingCountdown?
 
+    /// Meetings (by `announcementKey`) whose Join button is done with: you
+    /// joined, or swiped it away. Only kept while TopShelf runs.
+    private(set) var settledMeetings = Set<String>()
+
     func refreshNextMeeting(now: Date = Date()) {
-        let next = CalendarModel.nextMeeting(in: events, at: now)
+        let next = CalendarModel.meetingEars(in: events, at: now, settled: settledMeetings)
         if next != nextMeeting { nextMeeting = next }
+    }
+
+    /// You joined this meeting (or dismissed its Join button): the ears go back
+    /// to counting down.
+    func settle(_ event: CalEvent) {
+        settle(key: CalendarModel.announcementKey(event))
+    }
+
+    func settle(key: String) {
+        guard !settledMeetings.contains(key) else { return }
+        settledMeetings.insert(key)
+        refreshNextMeeting()
+    }
+
+    /// Posted when a Join button anywhere in TopShelf is clicked; the object is
+    /// the meeting's `announcementKey`. AppModel listens and settles it, so the
+    /// notch's own Join button goes away.
+    static let joinedNotification = Notification.Name("TopShelfMeetingJoined")
+
+    /// What every Join button does: open the meeting link and tell the notch
+    /// you've joined, so its Join button stands down.
+    static func join(_ event: CalEvent, url: URL) {
+        NSWorkspace.shared.open(url)
+        NotificationCenter.default.post(name: joinedNotification, object: announcementKey(event))
+    }
+
+    /// What the ears show, worked out from the calendar alone so it can be
+    /// tested without the UI. `settled` holds the `announcementKey`s of
+    /// meetings already joined or dismissed.
+    ///
+    /// A meeting whose Join is live (from `meetingLead` before its start to its
+    /// end, not settled) wins over everything, even the end countdown of a
+    /// meeting you're already in: the one you haven't joined yet is the one
+    /// you could miss. With several live, the latest to start (the one you're
+    /// most likely heading into). Otherwise the plain countdown (`nextMeeting`).
+    static func meetingEars(in events: [CalEvent], at now: Date, settled: Set<String>) -> MeetingCountdown? {
+        let live = events.filter { event in
+            !event.isAllDay && event.joinURL != nil
+                && now >= event.start.addingTimeInterval(-meetingLead)
+                && now < event.end
+                && !settled.contains(announcementKey(event))
+        }
+        if let event = live.max(by: { $0.start < $1.start }) {
+            return MeetingCountdown(event: event, inProgress: event.start <= now, joinLive: true)
+        }
+        return nextMeeting(in: events, at: now)
     }
 
     /// Only meetings with a video link count (the owner asked: a run or a
@@ -72,20 +126,7 @@ final class CalendarModel: NSObject, ObservableObject {
             .map { MeetingCountdown(event: $0, inProgress: false) }
     }
 
-    /// The meeting (one with a join link) that should be announced now, if any:
-    /// from `meetingLead` before it starts until a minute after, and not already
-    /// announced. Keyed on id and start so a moved meeting is announced again.
-    static func meetingToAnnounce(in events: [CalEvent], at now: Date, announced: Set<String>) -> CalEvent? {
-        events
-            .filter { event in
-                !event.isAllDay && event.joinURL != nil
-                    && now >= event.start.addingTimeInterval(-meetingLead)
-                    && now < event.start.addingTimeInterval(60)
-                    && !announced.contains(announcementKey(event))
-            }
-            .min { $0.start < $1.start }
-    }
-
+    /// Keyed on id and start, so a meeting that moves gets its Join button back.
     static func announcementKey(_ event: CalEvent) -> String {
         "\(event.id)@\(Int(event.start.timeIntervalSince1970))"
     }

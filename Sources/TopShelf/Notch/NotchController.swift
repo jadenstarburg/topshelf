@@ -45,14 +45,25 @@ enum NotchMetrics {
     static let panelPadding: CGFloat = 28
     /// Width of each "ear" shown beside the notch while collapsed.
     static let earWidth: CGFloat = 38
+    /// Each ear while a meeting's Join button is up: room for the button in the
+    /// left ear. Both ears widen alike so the island stays centred on the notch.
+    static let joinEarWidth: CGFloat = 64
+
+    static func earWidth(join: Bool) -> CGFloat { join ? joinEarWidth : earWidth }
+
+    /// Width of the collapsed island. The controller (where the pointer counts)
+    /// and the view (what's drawn) both use this, so they can't disagree.
+    static func collapsedWidth(notch: CGSize, ears: Bool, join: Bool) -> CGFloat {
+        notch.width + (ears ? 2 * earWidth(join: join) : 0) + 2 * closedTopRadius
+    }
+
     /// A notification or text flashed just under the notch, or the slimmer peek strip.
-    /// `wide` makes room for a button on a peek (Join).
-    static func toastSize(notch: CGSize, style: NotchToast.Style = .notification, wide: Bool = false) -> CGSize {
+    static func toastSize(notch: CGSize, style: NotchToast.Style = .notification) -> CGSize {
         switch style {
         case .notification:
             return CGSize(width: max(notch.width + 2 * earWidth + 2 * closedTopRadius, 400), height: notch.height + 54)
         case .peek:
-            return CGSize(width: max(notch.width + 2 * earWidth + 2 * closedTopRadius, wide ? 440 : 360), height: notch.height + 34)
+            return CGSize(width: max(notch.width + 2 * earWidth + 2 * closedTopRadius, 360), height: notch.height + 34)
         }
     }
 
@@ -65,14 +76,6 @@ enum NotchMetrics {
     static let tabBarHeight: CGFloat = 36
     static let tabBarGap: CGFloat = 10
     static var tabBarSpace: CGFloat { tabBarHeight + tabBarGap }
-}
-
-/// A button on a peek, e.g. Join on a meeting reminder. A peek with one can be
-/// clicked where it is instead of opening the island when the pointer reaches it.
-struct ToastButton {
-    let title: String
-    let symbol: String
-    let url: URL
 }
 
 /// Where the island opens when the pointer goes to a toast.
@@ -105,19 +108,16 @@ struct NotchToast: Identifiable, Equatable {
     /// Colour of that symbol (the accent blue if nil).
     var tint: NSColor? = nil
     var style: Style = .notification
-    var button: ToastButton? = nil
     /// 0...1: draw a level bar (volume, brightness) instead of the detail text.
     var level: Double? = nil
-    /// Show a live "in 1:45" counting down to this time before the detail.
-    var countdown: Date? = nil
 
     /// Same message, same toast. The level counts too, so a volume bar that keeps
     /// its id still redraws as the level moves.
     static func == (lhs: NotchToast, rhs: NotchToast) -> Bool { lhs.id == rhs.id && lhs.level == rhs.level }
 
     /// A peek strip: one line, `title` in bold then `detail`.
-    static func peek(id: String, title: String, detail: String, icon: NSImage? = nil, symbol: String, tint: NSColor? = nil, button: ToastButton? = nil, opens target: ToastTarget, countdown: Date? = nil) -> NotchToast {
-        NotchToast(id: id, target: target, title: title, body: detail, icon: icon, symbol: symbol, tint: tint, style: .peek, button: button, countdown: countdown)
+    static func peek(id: String, title: String, detail: String, icon: NSImage? = nil, symbol: String, tint: NSColor? = nil, opens target: ToastTarget) -> NotchToast {
+        NotchToast(id: id, target: target, title: title, body: detail, icon: icon, symbol: symbol, tint: tint, style: .peek)
     }
 }
 
@@ -150,6 +150,10 @@ final class NotchController: NSObject {
 
     /// Whether the collapsed island currently shows its side "ears".
     var showsEars: () -> Bool = { false }
+    /// Whether the left ear is a meeting's Join button right now.
+    var joinLive: () -> Bool = { false }
+    /// Swiped the Join button away: the app settles that meeting.
+    var dismissJoin: () -> Void = {}
     /// Called right before opening so the app can pick the most useful tab.
     var willOpen: (_ dragging: Bool) -> Void = { _ in }
     /// Two-finger horizontal swipe over the open island: -1 = previous, +1 = next.
@@ -184,8 +188,6 @@ final class NotchController: NSObject {
     private var toastWork: DispatchWorkItem?
     /// A peek waiting for the current notification to finish (only the latest is kept).
     private var queuedPeek: (NotchToast, TimeInterval)?
-    /// When the toast on screen is due to go away.
-    private var toastEndsAt = Date.distantPast
     private var gestures = NotchGestureTracker()
     /// After a gesture closes the island or dismisses a peek, the pointer is
     /// still sitting on the notch; don't reopen until it has moved away once.
@@ -378,7 +380,7 @@ final class NotchController: NSObject {
     private var triggerRect: CGRect {
         if let toast = state.toast {
             // Reaching for a toast opens the island on that item.
-            let size = NotchMetrics.toastSize(notch: state.notchSize, style: toast.style, wide: toast.button != nil)
+            let size = NotchMetrics.toastSize(notch: state.notchSize, style: toast.style)
             return CGRect(
                 x: screenFrame.midX - size.width / 2,
                 y: screenFrame.maxY - size.height,
@@ -386,13 +388,27 @@ final class NotchController: NSObject {
                 height: size.height + 40
             )
         }
-        let ears = showsEars() ? 2 * NotchMetrics.earWidth : 0
-        let width = state.notchSize.width + ears + 2 * NotchMetrics.closedTopRadius
+        let width = NotchMetrics.collapsedWidth(notch: state.notchSize, ears: showsEars(), join: joinLive())
         // Extends past the top edge so a pointer jammed against the screen top still counts.
         return CGRect(
             x: screenFrame.midX - width / 2,
             y: screenFrame.maxY - state.notchSize.height,
             width: width,
+            height: state.notchSize.height + 40
+        )
+    }
+
+    /// The left ear while it holds a meeting's Join button (nil otherwise),
+    /// from the island's outer edge to the notch. The whole ear counts, so the
+    /// island doesn't start opening while you're aiming for the button.
+    private var joinRect: CGRect? {
+        guard state.toast == nil, joinLive() else { return nil }
+        let width = NotchMetrics.collapsedWidth(notch: state.notchSize, ears: true, join: true)
+        let left = screenFrame.midX - width / 2
+        return CGRect(
+            x: left,
+            y: screenFrame.maxY - state.notchSize.height,
+            width: screenFrame.midX - state.notchSize.width / 2 - left,
             height: state.notchSize.height + 40
         )
     }
@@ -433,6 +449,8 @@ final class NotchController: NSObject {
     /// - closed: pull down over the notch to open
     /// - a peek or notification showing: pull down to open on it, push up or
     ///   flick sideways to dismiss it
+    /// - a meeting's Join button in the ear (no toast): push up or flick
+    ///   sideways to put it away; the ears go back to the countdown
     /// - open: push up over the top strip (tabs and date) to close. Only there,
     ///   because the lists below scroll with the same motion.
     private func gesture(_ event: NSEvent) {
@@ -456,9 +474,13 @@ final class NotchController: NSObject {
             case .down:
                 open()
             case .up, .sideways:
-                guard state.toast != nil else { return }
-                holdShutUntilPointerLeaves = true
-                dismissToast()
+                if state.toast != nil {
+                    holdShutUntilPointerLeaves = true
+                    dismissToast()
+                } else if joinLive() {
+                    holdShutUntilPointerLeaves = true
+                    dismissJoin()
+                }
             }
         }
     }
@@ -468,8 +490,7 @@ final class NotchController: NSObject {
     /// still well below the top edge, so you drop on it before reaching the edge
     /// (where macOS would start Mission Control instead).
     private func approachingWithFile(_ pointer: CGPoint) -> Bool {
-        guard state.toast == nil || state.toast?.button == nil,
-              NSEvent.pressedMouseButtons & 1 == 1 else { return false }
+        guard NSEvent.pressedMouseButtons & 1 == 1 else { return false }
         let width = state.openSize.width
         let zone = CGRect(x: screenFrame.midX - width / 2, y: screenFrame.maxY - NotchMetrics.dragApproachDistance,
                           width: width, height: NotchMetrics.dragApproachDistance + 1)
@@ -533,11 +554,14 @@ final class NotchController: NSObject {
             } else {
                 scheduleClose()
             }
-        } else if let toast = state.toast, toast.button != nil, triggerRect.contains(pointer) {
-            // A peek with a button (Join) is clicked where it is rather than opening
-            // the island. The panel takes clicks only while the pointer is over it,
-            // so the menu bar around it is never blocked.
-            panel.ignoresMouseEvents = false
+        } else if let join = joinRect, join.contains(pointer), !approachingWithFile(pointer) {
+            // The Join button in the ear is clicked where it is rather than
+            // opening the island. The panel takes clicks only while the pointer
+            // is over that ear, so the menu bar around it is never blocked, and
+            // hover-to-open waits until the pointer moves on to the notch.
+            // (Holding the button down while clicking stays here; only a file
+            // being dragged in opens the island, for the Shelf.)
+            if panel.ignoresMouseEvents { panel.ignoresMouseEvents = false }
             openWork?.cancel()
             openWork = nil
             intent.reset()
@@ -643,18 +667,13 @@ final class NotchController: NSObject {
     func showToast(_ toast: NotchToast, seconds: TimeInterval = 5) -> Bool {
         guard !state.isOpen else { return false }
         // A level bar is only useful right now, and Apple's indicator shows anyway:
-        // it never interrupts a notification or a peek you might click.
-        if toast.level != nil, let current = state.toast, current.style == .notification || current.button != nil {
+        // it never interrupts a notification.
+        if toast.level != nil, let current = state.toast, current.style == .notification {
             return false
         }
         if toast.style == .peek, let current = state.toast, current.style == .notification {
             queuedPeek = (toast, seconds)
             return true
-        }
-        // A notification arriving over a Join strip shows first, then the strip
-        // comes back for whatever time it had left.
-        if toast.style == .notification, let current = state.toast, current.button != nil, current.id != toast.id {
-            queuedPeek = (current, max(5, toastEndsAt.timeIntervalSinceNow))
         }
         toastWork?.cancel()
         state.toast = toast
@@ -663,21 +682,21 @@ final class NotchController: NSObject {
     }
 
     private func scheduleToastEnd(after seconds: TimeInterval) {
-        toastEndsAt = Date().addingTimeInterval(seconds)
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            // Don't pull a clickable peek out from under the pointer.
-            if let toast = self.state.toast, toast.button != nil, self.triggerRect.contains(NSEvent.mouseLocation) {
-                self.scheduleToastEnd(after: 1)
-                return
-            }
-            self.endToast()
-        }
+        let work = DispatchWorkItem { [weak self] in self?.endToast() }
         toastWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
-    /// Takes the current toast down now (e.g. after its Join button was clicked).
+    /// Keeps the island shut until the pointer has left the notch once, e.g.
+    /// after clicking Join in the ear: the ear shrinks back under the pointer,
+    /// which would otherwise count as hovering on the notch.
+    func stayShutUntilPointerLeaves() {
+        openWork?.cancel()
+        openWork = nil
+        holdShutUntilPointerLeaves = true
+    }
+
+    /// Takes the current toast down now (e.g. swiped away).
     func dismissToast() {
         toastWork?.cancel()
         endToast()

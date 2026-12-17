@@ -192,10 +192,12 @@ struct NotchRootView: View {
             || meeting != nil || inbox.activeCall != nil || camera.inUse || camera.micInUse
     }
 
+    /// The left ear is a meeting's Join button: both ears are wider.
+    private var joinLive: Bool { meeting?.joinLive == true }
+
     private var closedSize: CGSize {
-        let ears = showsEars ? 2 * NotchMetrics.earWidth : 0
-        return CGSize(
-            width: state.notchSize.width + ears + 2 * NotchMetrics.closedTopRadius,
+        CGSize(
+            width: NotchMetrics.collapsedWidth(notch: state.notchSize, ears: showsEars, join: joinLive),
             height: state.notchSize.height
         )
     }
@@ -203,7 +205,7 @@ struct NotchRootView: View {
     var body: some View {
         let open = state.isOpen
         let toast = open ? nil : state.toast
-        let size = open ? state.openSize : (toast.map { NotchMetrics.toastSize(notch: state.notchSize, style: $0.style, wide: $0.button != nil) } ?? closedSize)
+        let size = open ? state.openSize : (toast.map { NotchMetrics.toastSize(notch: state.notchSize, style: $0.style) } ?? closedSize)
         let shape = NotchShape(
             topRadius: open ? NotchMetrics.openTopRadius : NotchMetrics.closedTopRadius,
             bottomRadius: open ? NotchMetrics.openBottomRadius : (toast == nil ? 10 : (toast?.style == .peek ? 14 : 18)),
@@ -229,15 +231,7 @@ struct NotchRootView: View {
                 } else if let toast {
                     Group {
                         if toast.style == .peek {
-                            PeekStripView(
-                                toast: toast,
-                                notchHeight: state.notchSize.height,
-                                openIsland: { model.controller?.open() },
-                                press: { url in
-                                    NSWorkspace.shared.open(url)
-                                    model.controller?.dismissToast()
-                                }
-                            )
+                            PeekStripView(toast: toast, notchHeight: state.notchSize.height)
                         } else {
                             ToastView(toast: toast, notchHeight: state.notchSize.height)
                         }
@@ -247,7 +241,7 @@ struct NotchRootView: View {
                         removal: .opacity.animation(.easeIn(duration: 0.08))
                     ))
                 } else {
-                    CollapsedView(state: state, nowPlaying: nowPlaying, agents: agents, timer: model.timer, inbox: inbox, meeting: meeting, showAgents: prefs.agentAlerts, cameraInUse: camera.inUse, micInUse: camera.micInUse)
+                    CollapsedView(state: state, nowPlaying: nowPlaying, agents: agents, timer: model.timer, inbox: inbox, meeting: meeting, showAgents: prefs.agentAlerts, cameraInUse: camera.inUse, micInUse: camera.micInUse, join: { model.joinFromEars($0) })
                         .transition(.asymmetric(
                             insertion: .opacity.animation(.easeOut(duration: 0.14).delay(0.12)),
                             removal: .opacity.animation(.easeIn(duration: 0.06))
@@ -306,6 +300,10 @@ struct NotchRootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(reduceMotion ? IslandMotion.calm : (open ? IslandMotion.open : IslandMotion.close), value: open)
         .animation(.spring(response: 0.36, dampingFraction: 0.82), value: showsEars)
+        // The ears widening for a Join button (and narrowing after): a gentle
+        // ease, no bounce. With Reduce Motion the width just changes; the ears'
+        // contents still crossfade (see CollapsedView).
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: joinLive)
         .animation(reduceMotion ? IslandMotion.calm : (state.toast == nil ? IslandMotion.close : IslandMotion.open), value: state.toast)
         .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
@@ -475,23 +473,36 @@ struct CollapsedView: View {
     /// Another app has the camera on (the menu bar's green dot).
     var cameraInUse = false
     var micInUse = false
+    /// The Join button in the left ear was clicked.
+    var join: (CalEvent) -> Void = { _ in }
+
+    /// Ear contents swap with a short crossfade (also with Reduce Motion: a
+    /// fade isn't motion).
+    private static let swap = AnyTransition.opacity.animation(.easeOut(duration: 0.2))
 
     var body: some View {
+        let earWidth = NotchMetrics.earWidth(join: meeting?.joinLive == true)
         HStack(spacing: 0) {
-            leftEar.frame(width: NotchMetrics.earWidth)
+            leftEar.frame(width: earWidth)
             Spacer(minLength: 0)
-            rightEar.frame(width: NotchMetrics.earWidth)
+            rightEar.frame(width: earWidth)
         }
         .padding(.horizontal, NotchMetrics.closedTopRadius)
         .frame(height: state.notchSize.height)
     }
 
     @ViewBuilder private var leftEar: some View {
-        if let meeting {
+        if let meeting, meeting.joinLive {
+            JoinEarButton(height: state.notchSize.height) { join(meeting.event) }
+                .help("Join \(meeting.event.title)")
+                .accessibilityLabel(Text("Join \(meeting.event.title)"))
+                .transition(CollapsedView.swap)
+        } else if let meeting {
             // Orange while it's coming up, green once you're in it.
             Image(systemName: "video.fill")
                 .font(.system(size: TextSize.label, weight: .semibold))
                 .foregroundStyle(meeting.inProgress ? Theme.success : Theme.attention)
+                .transition(CollapsedView.swap)
         } else if let call = inbox.activeCall {
             // A call you could take here (FaceTime hand-over, iPhone calls):
             // a quiet green icon instead of the alert popping again and again.
@@ -524,7 +535,16 @@ struct CollapsedView: View {
     @ViewBuilder private var rightEar: some View {
         if showAgents, agents.attentionCount > 0 {
             AgentBadge(agents: agents)
+        } else if let meeting, meeting.joinLive, meeting.inProgress {
+            // Started and you haven't joined: no countdown, just a nudge.
+            Text("Now")
+                .font(.system(size: TextSize.label, weight: .semibold))
+                .foregroundStyle(Theme.attention)
+                .lineLimit(1)
+                .fixedSize()
+                .transition(CollapsedView.swap)
         } else if let meeting {
+            // Orange to the start; green to the end once you've joined.
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Text(CollapsedView.countdown(to: meeting.target, now: context.date, ending: meeting.inProgress))
                     .font(.system(size: TextSize.label, weight: .semibold).monospacedDigit())
@@ -532,6 +552,7 @@ struct CollapsedView: View {
                     .lineLimit(1)
                     .fixedSize()
             }
+            .transition(CollapsedView.swap)
         } else if timer.isActive {
             // A running timer drains like a tiny clock face.
             TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -549,6 +570,39 @@ struct CollapsedView: View {
             EqualizerBars(playing: true, color: nowPlaying.artworkColor.map { Color(nsColor: $0) } ?? Theme.secondary)
                 .frame(height: 12)
         }
+    }
+}
+
+/// The Join button that takes the left ear from two minutes before a video
+/// meeting until you've joined: an orange capsule, so it reads as the thing to
+/// press. The panel lets clicks through to it only while the pointer is over
+/// this ear (see NotchController.joinRect).
+struct JoinEarButton: View {
+    /// The notch's height; the capsule sits inside it with a little margin.
+    let height: CGFloat
+    let action: () -> Void
+
+    /// Extra clickable room around the capsule, so a near miss still joins.
+    private static let slop: CGFloat = 3
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 3) {
+                Image(systemName: "video.fill")
+                    .font(.system(size: TextSize.caption, weight: .bold))
+                Text("Join")
+                    .font(.system(size: TextSize.label, weight: .bold))
+            }
+            .foregroundStyle(Theme.island)
+            .padding(.horizontal, 8)
+            .frame(height: max(16, min(22, height - 10)))
+            .background(Theme.attention, in: Capsule())
+            .fixedSize()
+            .padding(JoinEarButton.slop)
+            .contentShape(Rectangle())
+        }
+        // The negative outset pulls the highlight back in to the capsule.
+        .buttonStyle(IslandButtonStyle(hover: .capsule, outset: -JoinEarButton.slop))
     }
 }
 
@@ -673,7 +727,7 @@ struct ExpandedView: View {
         case .agents:
             AgentsView(state: state, store: agents, cloud: model.cloud)
         case .settings:
-            SettingsView(prefs: Prefs.shared, calendar: model.calendar, nowPlaying: model.nowPlaying, weather: model.weather, layout: layout, inbox: inbox)
+            SettingsView(prefs: Prefs.shared, calendar: model.calendar, nowPlaying: model.nowPlaying, weather: model.weather, layout: layout, inbox: inbox, state: state)
         }
     }
 }
