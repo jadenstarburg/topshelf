@@ -156,6 +156,8 @@ final class InboxModel: NSObject, ObservableObject {
         var updated = conversations
         for raw in incoming {
             if let index = updated.firstIndex(where: { $0.id == raw.chatID }) {
+                // Someone may have been added or removed since the last read.
+                if !raw.members.isEmpty { updated[index].members = raw.members }
                 if !updated[index].messages.contains(where: { $0.id == raw.message.id }) {
                     updated[index].messages.append(raw.message)
                     // Enough history to follow the thread, not the whole archive.
@@ -167,7 +169,8 @@ final class InboxModel: NSObject, ObservableObject {
                     name: raw.chatName,
                     identifier: raw.chatIdentifier,
                     isGroup: raw.isGroup,
-                    messages: [raw.message]
+                    messages: [raw.message],
+                    members: raw.members
                 ))
             }
         }
@@ -261,9 +264,16 @@ final class InboxModel: NSObject, ObservableObject {
     func displayName(for conversation: Conversation) -> String {
         if let name = conversation.name?.nonEmpty { return name }
         if conversation.isGroup {
-            let senders = Array(Set(conversation.messages.compactMap { $0.sender }))
-            let names = senders.map { contacts.name(for: $0)?.components(separatedBy: " ").first ?? $0 }
-            return names.isEmpty ? "Group" : names.sorted().prefix(3).joined(separator: ", ")
+            // Everyone in the group, by first name. Recent senders are the
+            // fallback when Messages' member list couldn't be read.
+            let people = conversation.members.isEmpty
+                ? Array(Set(conversation.messages.compactMap { $0.sender }))
+                : conversation.members
+            let names = people.map { contacts.name(for: $0)?.components(separatedBy: " ").first ?? $0 }.sorted()
+            if names.isEmpty { return "Group" }
+            // A big group lists its first few and counts the rest, as Messages does.
+            if names.count > 5 { return names.prefix(4).joined(separator: ", ") + " +\(names.count - 4)" }
+            return names.joined(separator: ", ")
         }
         return contacts.name(for: conversation.identifier) ?? conversation.identifier
     }

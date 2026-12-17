@@ -101,6 +101,9 @@ struct Conversation: Identifiable, Equatable {
     let identifier: String
     let isGroup: Bool
     var messages: [ChatMessage]
+    /// Everyone in a group chat (their phone numbers or emails), from Messages'
+    /// own member list. Used to name a group that has no name of its own.
+    var members: [String] = []
 
     var lastDate: Date { messages.last?.date ?? .distantPast }
 }
@@ -112,6 +115,8 @@ struct RawMessage {
     let chatName: String?
     let chatIdentifier: String
     let isGroup: Bool
+    /// The group's full member list; empty for one-to-one chats.
+    var members: [String] = []
 }
 
 enum MessagesDatabase {
@@ -172,7 +177,28 @@ enum MessagesDatabase {
                 isGroup: (row[10].int ?? 45) == 43
             ))
         }
-        return ok ? found.reversed() : nil
+        guard ok else { return nil }
+        // A group's members come from Messages' member list, not from who
+        // happened to write recently: otherwise a quiet member never shows in
+        // the group's name, and a group where one person wrote looks like them alone.
+        let groups = Set(found.filter { $0.isGroup }.map { $0.chatID })
+        if !groups.isEmpty {
+            var members: [String: [String]] = [:]
+            _ = database.query("""
+                SELECT c.guid, h.id
+                FROM chat c
+                JOIN chat_handle_join j ON j.chat_id = c.ROWID
+                JOIN handle h ON h.ROWID = j.handle_id
+                WHERE c.style = 43
+                """, arguments: []) { row in
+                guard let guid = row[0].string, groups.contains(guid), let handle = row[1].string else { return }
+                if members[guid]?.contains(handle) != true { members[guid, default: []].append(handle) }
+            }
+            for index in found.indices {
+                found[index].members = members[found[index].chatID] ?? []
+            }
+        }
+        return found.reversed()
     }
 
     /// Row ids of incoming messages Messages itself still counts as unread.
