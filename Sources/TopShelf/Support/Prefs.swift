@@ -82,6 +82,8 @@ final class Prefs: ObservableObject {
     @Published var showOn: String { didSet { defaults.set(showOn, forKey: "showOn") } }
     /// How far down the screen the open island may reach (0.25 = a quarter).
     @Published var maxHeightFraction: Double { didSet { defaults.set(maxHeightFraction, forKey: "maxHeightFraction") } }
+    /// Look for a newer TopShelf on GitHub once a day (see Updater).
+    @Published var autoUpdateCheck: Bool { didSet { defaults.set(autoUpdateCheck, forKey: "autoUpdateCheck") } }
     /// Weather location (set from Settings by typing a city) and units.
     @Published var weatherCity: String { didSet { defaults.set(weatherCity, forKey: "weatherCity") } }
     @Published var weatherLatitude: Double { didSet { defaults.set(weatherLatitude, forKey: "weatherLatitude") } }
@@ -96,6 +98,7 @@ final class Prefs: ObservableObject {
             "stayOpen": false,
             "fitIslandToPage": true,
             "hapticOnOpen": true,
+            "autoUpdateCheck": true,
             "agendaGridWidth": 178.0,
             "approveFromNotch": true,
             "permissionHoldSeconds": 300.0,
@@ -127,6 +130,7 @@ final class Prefs: ObservableObject {
         stayOpen = store.bool(forKey: "stayOpen")
         fitIslandToPage = store.bool(forKey: "fitIslandToPage")
         hapticOnOpen = store.bool(forKey: "hapticOnOpen")
+        autoUpdateCheck = store.bool(forKey: "autoUpdateCheck")
         agendaGridWidth = store.double(forKey: "agendaGridWidth")
         approveFromNotch = store.bool(forKey: "approveFromNotch")
         permissionHoldSeconds = store.double(forKey: "permissionHoldSeconds")

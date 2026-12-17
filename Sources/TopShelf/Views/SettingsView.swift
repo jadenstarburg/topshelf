@@ -43,6 +43,7 @@ struct SettingsView: View {
     /// Lets the city field keep the island open while you type. Optional so
     /// Settings still works where it's built without one.
     var state: NotchState? = nil
+    @ObservedObject var updater = Updater.shared
 
     @State private var launchAtLogin = LoginItem.isEnabled
     @State private var claudeInstalled = HookInstaller.isInstalled(.claude)
@@ -221,14 +222,18 @@ struct SettingsView: View {
                     toggle("Haptic tap when it opens", $prefs.hapticOnOpen)
                 }
             }
-            // The tab bar's note sits beside its heading to save a line.
+            // The tab bar's note sits beside its heading to save a line, and
+            // the Updates row shares that line, so General doesn't scroll.
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     sectionTitle("Tab bar")
-                    Text("Settings always stays, so you can find your way back here.")
+                    Text("Settings always stays.")
                         .font(.system(size: TextSize.caption))
                         .foregroundStyle(Theme.tertiary)
                         .lineLimit(1)
+                        .help("Settings always stays in the tab bar, so you can find your way back here.")
+                    Spacer(minLength: 12)
+                    updatesRow
                 }
                 HStack(spacing: 16) {
                     ForEach(NotchTab.allCases.filter { $0 != .settings }, id: \.self) { tab in
@@ -480,6 +485,32 @@ struct SettingsView: View {
 
     /// Two equal columns side by side, so a category fits the short island
     /// without scrolling.
+    /// Status, one button (Check, or Update when a newer build is waiting) and
+    /// the daily-check switch, in one line.
+    private var updatesRow: some View {
+        HStack(spacing: 8) {
+            sectionTitle("Updates")
+            Text(updater.status)
+                .font(.system(size: TextSize.caption))
+                .foregroundStyle(updater.available != nil ? Theme.success : Theme.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(updater.status)
+            if updater.available != nil {
+                PillButton(title: "Update", symbol: "arrow.down.circle", tint: Theme.success.opacity(0.35)) { updater.install() }
+                    .disabled(updater.busy)
+                    .help("Download the newest build, check it's signed like this one, swap it in and relaunch")
+            } else {
+                PillButton(title: "Check", symbol: "arrow.clockwise") { updater.check() }
+                    .disabled(updater.busy)
+                    .help("Ask GitHub now whether a newer build is out")
+            }
+            toggle("Daily", $prefs.autoUpdateCheck)
+                .fixedSize()
+                .help("Check for a newer build once a day")
+        }
+    }
+
     private func columns<Left: View, Right: View>(@ViewBuilder _ left: () -> Left, @ViewBuilder right: () -> Right) -> some View {
         HStack(alignment: .top, spacing: 18) {
             VStack(alignment: .leading, spacing: 12) { left() }

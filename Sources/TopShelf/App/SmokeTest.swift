@@ -256,6 +256,8 @@ final class SmokeTest {
                 self.controller.keepsFileDrag = false
                 notch.fileDrag = false
                 prefs.settingsCategory = SettingsCategory.general.rawValue
+                // A pretend "update ready" so the Updates row shows its button.
+                Updater.shared.showSample()
                 notch.tab = .settings
             }),
         ] + SettingsCategory.allCases.filter { $0 != .general }.map { category in

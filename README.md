@@ -1,16 +1,17 @@
 # TopShelf
 
-A notch dashboard for macOS that you own and can change. Touch the notch with the pointer and it opens; move away and it closes. On a trackpad you can also swipe two fingers down on the notch to open it, up on the island's top strip to close it, and up or sideways on a peek or notification to dismiss it (Settings > General turns this off).
+A notch dashboard for macOS that you own and can change. Touch the notch with the pointer and it opens; move away and it closes. On a trackpad, a two-finger swipe down on the notch opens it and a swipe up on the island's top strip closes it; up or sideways on a peek or notification dismisses it (Settings > General > Two-finger swipe: down opens, up closes).
 
 - **Home widgets**: pages of widgets you arrange yourself. Ships with Now Playing, Calendar, Reminders, Agents, Inbox, Timer, Weather, a file Shelf and Clipboard history.
 - **Reminders**: your open reminders from the Reminders app, soonest first. Click the circle to check one off; type in the box to add one, and a date in the text ("call the vet tomorrow at 3pm") becomes the due date. Each Reminders widget can show every list, one list or several: click its title (or right-click the widget) and tick the lists you want.
 - **Now playing** from any app (Spotify, Music, browser tabs, podcasts), with artwork, scrubbing and transport controls. At Small or Medium (say, beside the wide calendar) it stacks: artwork across the top, title and artist under it, then the bar and controls. The button at the right of the controls shows where sound is going (speakers, headphones, AirPods, AirPlay) and lets you switch, like the Sound menu. The artwork glows in its own color, and bouncing bars in that color sit beside the notch while something plays (they're for show: macOS doesn't let apps read other apps' audio levels). Reduce Motion keeps them still.
-- **Calendar**: what's next today, a countdown, and a Join button for Zoom / Meet / Teams links. From 15 minutes before your next meeting with a video link, the closed notch shows an orange countdown ("14m", then "0:45"). Two minutes before a meeting with a link, a strip slides out under the notch with a live countdown and a Join button, clickable right there, and stays until a minute after it starts; click anywhere else on it to open the island on your calendar. While you're in the meeting the countdown turns green and counts to its end. Both are under Settings > General > Meeting countdown and Join, and the countdown shows on the pill on other displays too.
+- **Calendar**: what's next today, a countdown, and a Join button for Zoom / Meet / Teams links. From 15 minutes before your next meeting with a video link, the closed notch shows an orange countdown ("14m", then "0:45"). From two minutes before it starts, the left ear becomes a Join button you can click without opening the island, and it stays (the right ear says "Now" once the start has passed) until you join, swipe it away, or the meeting ends. Nothing about a meeting slides out below the notch. While you're in the meeting the countdown turns green and counts to its end. Both are under Settings > Calendar > Meeting countdown and Join, and the countdown shows on the pill on other displays too. At Wide, the Calendar widget shows the month grid beside the agenda.
 - **Coding agents**: live status of Claude Code and Codex sessions, approve or deny permission prompts, and type a reply without leaving what you're doing.
-- **Inbox and Notifications**: two tabs. Inbox (tray) holds people writing to you: your text messages, with replies to iMessage / SMS typed right there, and email notifications from Mail, Notion Mail, Outlook, Spark and similar apps, plus Gmail and Outlook on the web. Notifications (bell) holds everything else apps announce. Both flash under the notch as they arrive; unread counts show as dots on the tab bar, never on the collapsed notch.
+- **Inbox and Notifications**: two tabs. Inbox (tray) holds people writing to you: your text messages, with replies to iMessage / SMS typed right there, and email notifications from Mail, Notion Mail, Outlook, Spark and similar apps, plus Gmail and Outlook on the web. Notifications (bell) holds everything else apps announce. Both flash under the notch as they arrive; unread counts show as dots on the tab bar, never on the collapsed notch. The Inbox shows only unread by default; flip the switch in the tab (or Settings > Inbox) to see everything.
 - **Claude Duet**: Duet's replies flash under the notch and list in the Notifications tab like any other notification, and the Claude Duet widget on Home brings the Duet app forward in one click. Chatting with Duet inside the notch isn't possible: Duet has no API, URL scheme or Shortcuts support for other apps to use.
 - **External displays**: Settings > General > Show on keeps the island on the built-in display (the default), moves it to whichever display the pointer is on, or follows the display you're working in. On a display without a notch it rests as a small pill in the menu bar while something is playing or running, and disappears otherwise.
-- **Peeks**: a slim strip slides out under the notch for a few seconds when a new song starts, a timer finishes, the charger is plugged in or out (with its wattage and the time left on battery), or the battery drops to 20% and 10%. Changing the volume or screen brightness shows a level bar there too (Apple's own indicator still appears; hiding it would need the Accessibility permission). Each can be turned off in Settings > General.
+- **Peeks**: a slim strip slides out under the notch for a few seconds when a new song starts, a timer finishes, the charger is plugged in or out (with its wattage and the time left on battery), or the battery drops to 20% and 10%. Changing the volume or screen brightness shows a level bar there too (Apple's own indicator still appears; hiding it would need the Accessibility permission). Each can be turned off in Settings > Music & system.
+- **Settings** is a list of categories down the left (General, Home, Calendar, Music & system, Inbox, Agents) with the chosen one beside it.
 - **Liquid Glass** panel on macOS 26 and later (a blurred panel on macOS 14 and 15), hanging from a black cap so it still reads as part of the notch.
 
 ## Arranging Home
@@ -44,7 +45,13 @@ xattr -dr com.apple.quarantine /Applications/TopShelf.app
 open /Applications/TopShelf.app
 ```
 
-4. Type your city in **Settings > Weather** for the weather widget. Everything else (layout, tabs, permissions) is per Mac; nothing is shared between computers or people.
+4. Type your city in **Settings > Home > Weather** for the weather widget. Everything else (layout, tabs, permissions) is per Mac; nothing is shared between computers or people.
+
+### Updating
+
+TopShelf updates itself. Once a day it asks GitHub whether a newer build than yours is out (Settings > General > Updates; turn off **Daily** to only check when you click **Check**). When one is, click **Update**: it downloads `TopShelf.zip`, checks the new app is signed by the same certificate as the one you're running (and refuses it otherwise), swaps it in, and relaunches. Your settings and permissions stay. If anything goes wrong, the copy you have is left as it was.
+
+Builds from before the updater existed can't do this, so download `TopShelf.zip` by hand once more, as in the steps above. After that, updates come from inside the app.
 
 ### Working on it with Claude Code on your Mac
 
@@ -63,7 +70,7 @@ That compiles, bundles, copies to `/Applications` and launches.
 ## First run
 
 1. **Calendar**: allow access when macOS asks. It reads whatever accounts are set up in the Calendar app.
-2. **Agents**: open the notch, go to Settings (gear), and click **Install** next to Claude Code and/or Codex. This adds hook entries to `~/.claude/settings.json` and `~/.codex/hooks.json` (a one-time backup of each file is saved alongside as `*.topshelf-backup`). Sessions started after that report in. When one finishes its turn, a toast under the notch shows its last reply; click it to open that session (Settings > "Show when an agent finishes"). Otherwise their status shows only in the Agents tab and widget; turn on Settings > "Agent alerts outside the Agents tab" for alerts in the notch, a strip on Home and popping open. Codex asks you to review new hooks the next time it starts.
+2. **Agents**: open the notch, go to Settings (gear) > Agents, and click **Install** next to Claude Code and/or Codex. This adds hook entries to `~/.claude/settings.json` and `~/.codex/hooks.json` (a one-time backup of each file is saved alongside as `*.topshelf-backup`). Sessions started after that report in. When one finishes its turn, a toast under the notch shows its last reply; click it to open that session (Settings > "Show when an agent finishes"). Otherwise their status shows only in the Agents tab and widget; turn on Settings > "Agent alerts outside the Agents tab" for alerts in the notch, a strip on Home and popping open. Codex asks you to review new hooks the next time it starts.
 3. **Open at login**: toggle it in Settings.
 
 macOS asks for Automation permission the first time you reply to an agent in Terminal or iTerm.
@@ -121,6 +128,7 @@ Everything is plain Swift and SwiftUI in `Sources/TopShelf`:
 | How tall the island may get | Settings > Max height, or `NotchMetrics` in `Notch/NotchController.swift` |
 | How agent events map to statuses | `Agents/AgentStore.swift` (`handle`) |
 | Which terminals can be typed into | `Agents/TerminalBridge.swift` |
+| Update checks, what counts as newer, the signature check | `Support/Updater.swift` and `Support/UpdateInstaller.swift` |
 | Adding a setting | `Support/Prefs.swift` + `Views/SettingsView.swift` |
 | The app icon | `scripts/make-icon.swift` (shapes and colours) and the fill colour in `scripts/make-icon.sh`; run `./scripts/make-icon.sh` (needs Xcode), then rebuild. `Resources/AppIcon.icon` also opens in Icon Composer |
 | Adding a tab | `NotchTab` in `Notch/NotchController.swift`, then a `case` in `ExpandedView` |
@@ -136,7 +144,7 @@ That loads sample data, saves a PNG of every tab into `./smoke/`, and exits.
 ## Things to know
 
 - **Permissions survive updates** because release builds are signed with one self-signed certificate, stored as the `SIGNING_P12` repository secret. macOS remembers permissions for "TopShelf signed by that certificate", so a new build keeps them. Builds made without the secret (a fork, or `./scripts/build-app.sh` on your own Mac) are ad-hoc signed and macOS treats each one as a new app. To build on your own Mac with the same identity, run `./scripts/make-signing-cert.sh --install` once and paste the value it copies into the `SIGNING_P12` secret; `build-app.sh` then signs local builds with it automatically.
-- **The download still needs the `xattr` command.** Skipping that requires Apple notarization, which needs a paid Apple Developer account.
+- **The first download still needs the `xattr` command** (or Open Anyway); updates the app installs itself don't. Skipping that requires Apple notarization, which needs a paid Apple Developer account.
 - **System-wide now playing** relies on [MediaRemote Adapter](https://github.com/ungive/mediaremote-adapter) (BSD 3-Clause), because Apple restricts that data to its own processes. If a macOS update breaks it, TopShelf falls back to talking to Spotify and Music directly, and bumping `ADAPTER_COMMIT` in `scripts/build-app.sh` usually restores full coverage.
 - **Weather** comes from [Open-Meteo](https://open-meteo.com), which needs no account. The only thing sent is the latitude and longitude of the city you set in Settings.
 - **Uninstall**: click Remove for each hook in Settings, quit, delete the app, then `rm -rf ~/.topshelf`.

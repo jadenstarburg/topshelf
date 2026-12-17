@@ -88,6 +88,18 @@ echo "==> Assembling $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
+# Build stamp for the in-app updater (Support/Updater.swift): which commit this
+# is, when it was built (seconds since 1970), and which GitHub repo to ask for
+# newer builds. A build newer than the repo's latest release is never offered
+# an update. CI provides GITHUB_SHA and GITHUB_REPOSITORY; locally they come from git.
+STAMP_COMMIT="${GITHUB_SHA:-$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)}"
+STAMP_REPO="${GITHUB_REPOSITORY:-$(git -C "$ROOT" config --get remote.origin.url 2>/dev/null | sed -E 's#^.*github\.com[:/]##; s#\.git$##' || true)}"
+PLIST="$APP/Contents/Info.plist"
+[ -n "$STAMP_COMMIT" ] && /usr/libexec/PlistBuddy -c "Add :TopShelfCommit string $STAMP_COMMIT" "$PLIST"
+/usr/libexec/PlistBuddy -c "Add :TopShelfBuildTime string $(date -u +%s)" "$PLIST"
+case "$STAMP_REPO" in
+    */*) /usr/libexec/PlistBuddy -c "Add :TopShelfRepository string $STAMP_REPO" "$PLIST" ;;
+esac
 # App icon, made by scripts/make-icon.sh: Assets.car for macOS 26+, AppIcon.icns for older.
 cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 cp "$ROOT/Resources/Assets.car" "$APP/Contents/Resources/Assets.car"

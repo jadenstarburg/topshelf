@@ -109,6 +109,8 @@ final class AppModel {
             self?.controller?.showToast(toast)
         }
         if !smokeTest { inbox.start() }
+        // The daily update check goes online, so never during the smoke test.
+        if !smokeTest { Updater.shared.start() }
 
         // Meeting countdown and Join button in the ears: checked every ten
         // seconds and whenever the calendar changes. Not in the smoke test,

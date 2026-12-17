@@ -34,6 +34,15 @@ That creates a certificate in the login keychain (`build-app.sh` finds it automa
 
 Every push to `main` runs `.github/workflows/build.yml` on a macOS runner: build, sign, smoke test, publish a rolling `latest` release with `TopShelf.zip` and the screenshots. The repo is public (since 2026-12-16), so Actions minutes are free, but each push still replaces the release friends download from, so don't push speculative commits. Never commit keys, certificates or personal details: everything pushed is world-readable. The owner has no terminal habit; give them exact steps and the release link, not git instructions.
 
+## In-app updater
+
+`Support/Updater.swift` (state, daily check, Settings > General > Updates row, `Prefs.autoUpdateCheck`) drives `Support/UpdateInstaller.swift` (pure Foundation + Security: parse, compare, unzip, verify, swap). `build-app.sh` stamps `TopShelfCommit`, `TopShelfBuildTime` (epoch seconds) and `TopShelfRepository` (from `GITHUB_*` in CI, git locally) into Info.plist; nothing names the owner in code. The check is an anonymous GET of `api.github.com/repos/<repo>/releases/tags/latest`.
+
+- "Newer": never for a build without a stamp; not if the release's `target_commitish` equals our commit; otherwise only if `TopShelf.zip`'s `updated_at` is more than 30 minutes after our build time (CI uploads up to ~20 minutes after it stamps, and the owner builds locally just before pushing). A local build made after the release is never offered an update.
+- Signer check: the downloaded app must pass `SecStaticCodeCheckValidity` (strict, nested code, all architectures) against the running app's designated requirement (bundle id + leaf certificate), and its leaf certificate must be byte-identical. An ad-hoc signed running copy can't update. Changing the signing certificate breaks updates for everyone on the old one, as well as their permissions.
+- Swap: unzip with ditto into a scratch folder on the app's volume, rename the old app to `.TopShelf-previous.app` beside it, rename the new one in, relaunch through a detached `/bin/sh` that waits for this process to exit (and puts the old copy back if `open` fails). The new app deletes `.TopShelf-previous.app` on start. Refuses if the app's folder isn't writable.
+- The unzip, signature and swap steps were tested against copies of a local build; a real release-to-release update over the network has never been verified.
+
 ## Keeping GitHub in sync (the owner wants this; don't ask each time)
 
 Every change made on the owner's Mac must end up on GitHub. Once a change is built, installed and checked, commit it to `main` without asking; this clone has a post-commit hook (`scripts/git-hooks/post-commit`) that pushes `main` to `origin` in the background. One commit per finished change, not per experiment, since each push rebuilds the public release. After committing, check `.git/auto-push.log` is empty or confirm with `git status -sb` that `main` isn't ahead of `origin`; if the push failed, fix it and push by hand.
