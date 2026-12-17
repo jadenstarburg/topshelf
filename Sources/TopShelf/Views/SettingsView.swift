@@ -13,6 +13,8 @@ struct SettingsView: View {
     @State private var claudeInstalled = HookInstaller.isInstalled(.claude)
     @State private var codexInstalled = HookInstaller.isInstalled(.codex)
     @State private var hookNote: String?
+    @State private var chatToolInstalled = ChatToolInstaller.isInstalled
+    @State private var accessibilityAllowed = DesktopBridge.trusted
     @State private var cityDraft = ""
     @State private var cityNote: String?
 
@@ -23,6 +25,45 @@ struct SettingsView: View {
                     section("Agents") {
                         hookRow(.claude, installed: $claudeInstalled)
                         hookRow(.codex, installed: $codexInstalled)
+                        HStack(spacing: 6) {
+                            Image(systemName: chatToolInstalled ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 11))
+                                .foregroundStyle(chatToolInstalled ? Theme.success : Theme.tertiary)
+                            label("Ask-in-notch tool for Claude chats")
+                            Spacer(minLength: 4)
+                            PillButton(title: chatToolInstalled ? "Remove" : "Install") {
+                                do {
+                                    if chatToolInstalled {
+                                        try ChatToolInstaller.uninstall()
+                                        hookNote = "Removed from Claude Desktop. Quit and reopen Claude to unload it."
+                                    } else {
+                                        try ChatToolInstaller.install()
+                                        hookNote = "Added to Claude Desktop. Quit and reopen Claude, then ask it to check in with you through the notch."
+                                    }
+                                } catch {
+                                    hookNote = error.localizedDescription
+                                }
+                                chatToolInstalled = ChatToolInstaller.isInstalled
+                            }
+                        }
+                        .help("Lets Claude in Claude Desktop's Chat and Cowork ask you a question in the notch and get your typed answer back")
+                        HStack(spacing: 6) {
+                            Image(systemName: accessibilityAllowed ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 11))
+                                .foregroundStyle(accessibilityAllowed ? Theme.success : Theme.tertiary)
+                            label("Type replies into Claude Desktop")
+                            Spacer(minLength: 4)
+                            if !accessibilityAllowed {
+                                PillButton(title: "Allow") {
+                                    DesktopBridge.requestAccess()
+                                    DesktopBridge.openAccessibilitySettings()
+                                }
+                            }
+                        }
+                        .help("Replies to Claude Code sessions in the Claude app's Code tab are typed into its message box. Needs TopShelf turned on in Privacy & Security > Accessibility; without it, replies are copied for you to paste.")
+                        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
+                            if accessibilityAllowed != DesktopBridge.trusted { accessibilityAllowed = DesktopBridge.trusted }
+                        }
                         if let hookNote {
                             Text(hookNote)
                                 .font(.system(size: 10))

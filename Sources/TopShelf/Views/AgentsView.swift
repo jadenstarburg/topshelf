@@ -162,16 +162,31 @@ struct AgentDetail: View {
                 Text(session.status.label)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(session.status.needsAttention ? Theme.attention : Theme.secondary)
+                if let source = session.sourceLabel {
+                    Text(source)
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Theme.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.white.opacity(0.1), in: Capsule())
+                        .fixedSize()
+                }
                 Text(session.cwd.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
                     .font(.system(size: 10))
                     .foregroundStyle(Theme.tertiary)
                     .lineLimit(1)
                     .truncationMode(.head)
                 Spacer(minLength: 4)
-                PillButton(title: "Terminal", symbol: "arrow.up.forward.app") {
-                    TerminalBridge.focus(session)
+                PillButton(title: session.isDesktop || session.kind == .chat ? "Claude" : "Terminal", symbol: "arrow.up.forward.app") {
+                    if session.isDesktop || session.kind == .chat {
+                        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: session.bundleID ?? DesktopBridge.bundleID) {
+                            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+                        }
+                    } else {
+                        TerminalBridge.focus(session)
+                    }
                 }
-                .help("Bring this session's terminal to the front")
+                .help("Bring this session's window to the front")
                 IconButton(symbol: "xmark", size: 9, tint: Theme.tertiary, help: "Hide this session") {
                     store.dismiss(session)
                 }
@@ -212,7 +227,7 @@ struct AgentDetail: View {
             ReplyField(
                 text: $reply,
                 focused: $focused,
-                placeholder: session.canType ? "Reply to \(session.title)…" : "Reply (copies to clipboard and opens the terminal)…",
+                placeholder: placeholder,
                 note: note,
                 busy: false,
                 send: send
@@ -221,6 +236,13 @@ struct AgentDetail: View {
         .onChange(of: reply) { _, _ in updateLock() }
         .onChange(of: focused) { _, _ in updateLock() }
         .onDisappear { state.setLock("reply", false) }
+    }
+
+    private var placeholder: String {
+        if session.answer != nil { return "Answer \(session.appName ?? "Claude")…" }
+        if session.canType { return "Reply to \(session.title)…" }
+        if session.isDesktop { return "Reply (copies it and opens Claude)…" }
+        return "Reply (copies to clipboard and opens the terminal)…"
     }
 
     /// Keep the island open while a reply is half-written, even if the pointer drifts off.

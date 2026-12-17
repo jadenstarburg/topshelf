@@ -15,6 +15,8 @@ import Foundation
 signal(SIGPIPE, SIG_IGN)
 
 let kind = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "claude"
+// `topshelf-hook mcp` is the ask-in-notch tool for Claude Desktop (MCP.swift).
+if kind == "mcp" { runMCP() }
 let stdinData = FileHandle.standardInput.readDataToEndOfFile()
 
 guard var payload = (try? JSONSerialization.jsonObject(with: stdinData)) as? [String: Any] else {

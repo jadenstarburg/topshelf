@@ -55,7 +55,14 @@ final class AppModel {
             NSLog("TopShelf: could not open the hook socket at %@", Paths.socket.path)
         }
 
-        agents.onAttention = { [weak self] _ in
+        agents.onAttention = { [weak self] session in
+            // A chat asking through the notch is a question meant for you: a
+            // toast even with agent alerts off (same setting as "finished").
+            if session.kind == .chat {
+                guard Prefs.shared.agentFinishToasts, let self else { return }
+                self.controller?.showToast(AppModel.chatQuestionPeek(session), seconds: 8)
+                return
+            }
             guard Prefs.shared.agentAlerts, Prefs.shared.autoOpenOnAttention else { return }
             self?.controller?.peek(tab: .agents, seconds: 8)
         }
@@ -272,6 +279,18 @@ final class AppModel {
             icon: nil,
             symbol: "checkmark.circle.fill",
             tint: .systemGreen
+        )
+    }
+
+    static func chatQuestionPeek(_ session: AgentSession) -> NotchToast {
+        NotchToast(
+            id: "chat-ask-\(session.id)-\(Int(session.updatedAt.timeIntervalSince1970))",
+            target: .agentSession(session.id),
+            title: "\(session.appName ?? "Claude") asks",
+            body: session.activity.replacingOccurrences(of: "Asking: ", with: ""),
+            icon: nil,
+            symbol: "questionmark.bubble.fill",
+            tint: .systemOrange
         )
     }
 

@@ -11,6 +11,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let isSmokeTest = CommandLine.arguments.contains("--smoke-test")
 
+        // Diagnostics for replies into Claude Desktop (see DesktopBridge).
+        if CommandLine.arguments.contains("--ax-dump-claude") {
+            DesktopBridge.dump()
+            exit(0)
+        }
+
         // Two copies would fight over the hook socket.
         if let bundleID = Bundle.main.bundleIdentifier,
            NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).count > 1 {

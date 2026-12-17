@@ -3,9 +3,11 @@ import Combine
 import Darwin
 
 enum AgentKind: String {
-    case claude, codex
+    /// `chat` is Claude Desktop's Chat or Cowork asking through the
+    /// ask-in-notch tool (topshelf-hook mcp).
+    case claude, codex, chat
 
-    var label: String { self == .claude ? "Claude" : "Codex" }
+    var label: String { self == .codex ? "Codex" : "Claude" }
 }
 
 /// Ordered by how urgently the session wants you.
@@ -72,6 +74,26 @@ struct AgentSession: Identifiable {
     var pending: [PendingPermission] = []
     /// Finished while the notch was closed and you haven't looked yet.
     var unseen = false
+    /// A chat's question waiting for your answer: the reply goes back here.
+    var answer: HookConnection?
+    /// For chats: "Claude Desktop" or "Claude Duet".
+    var appName: String?
+
+    /// Claude Code in the Claude desktop app's Code tab.
+    var isDesktop: Bool { kind == .claude && bundleID == DesktopBridge.bundleID }
+
+    /// Where the session runs, shown next to its status.
+    var sourceLabel: String? {
+        if kind == .chat { return appName ?? "Claude Desktop" }
+        if isDesktop { return "Desktop Code tab" }
+        if tmuxPane != nil { return "tmux" }
+        switch termProgram {
+        case "Apple_Terminal": return "Terminal"
+        case "iTerm.app": return "iTerm"
+        case let other?: return other
+        case nil: return nil
+        }
+    }
 
     var title: String {
         if let name = name?.nonEmpty { return name }
@@ -79,7 +101,10 @@ struct AgentSession: Identifiable {
         return folder.isEmpty ? kind.label : folder
     }
 
-    var canType: Bool { tmuxPane != nil || termProgram == "iTerm.app" || termProgram == "Apple_Terminal" }
+    var canType: Bool {
+        answer != nil || (isDesktop && DesktopBridge.trusted)
+            || tmuxPane != nil || termProgram == "iTerm.app" || termProgram == "Apple_Terminal"
+    }
 }
 
 /// Live state of every local coding-agent session, fed by hook events.
@@ -218,6 +243,27 @@ final class AgentStore: NSObject, ObservableObject {
                 break
             }
 
+        case "Ask":
+            // A chat in Claude Desktop asking through the notch. The tool waits
+            // on this connection for your answer.
+            let question = ((payload["question"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let context = (payload["context"] as? String)?.nonEmpty
+            session.appName = (payload["app"] as? String)?.nonEmpty
+            session.name = (payload["project"] as? String)?.nonEmpty ?? session.appName
+            session.question = context.map { "\($0)\n\n\(question)" } ?? question
+            session.lastMessage = nil
+            session.status = .needsInput
+            session.activity = "Asking: " + question.firstLine
+            session.unseen = true
+            // A newer question replaces one still waiting.
+            session.answer?.close()
+            session.answer = connection
+            connection.onPeerClosed = { [weak self, weak connection] in
+                guard let self, let connection else { return }
+                self.questionWithdrawn(id, connection: connection)
+            }
+            holdConnection = true
+
         case "Stop":
             if (payload["stop_hook_active"] as? Bool) != true {
                 releaseAll(&session)
@@ -323,12 +369,31 @@ final class AgentStore: NSObject, ObservableObject {
     }
 
     func sendReply(_ text: String, to session: AgentSession, completion: @escaping (ReplyResult) -> Void) {
-        TerminalBridge.send(text, to: session) { [weak self] result in
+        if let connection = session.answer {
+            connection.reply(["answer": text])
+            if let index = sessions.firstIndex(where: { $0.id == session.id }) {
+                sessions[index].answer = nil
+                sessions[index].question = nil
+                sessions[index].lastPrompt = text
+                sessions[index].status = .idle
+                sessions[index].activity = "Answered"
+                sessions[index].unseen = false
+            }
+            completion(.sent)
+            return
+        }
+        let handle: (ReplyResult) -> Void = { [weak self] result in
             if case .sent = result, let self, let index = self.sessions.firstIndex(where: { $0.id == session.id }) {
                 self.sessions[index].unseen = false
             }
             completion(result)
         }
+        if session.isDesktop {
+            let others = sessions.filter { $0.isDesktop && $0.id != session.id }.count
+            DesktopBridge.send(text, to: session, others: others, completion: handle)
+            return
+        }
+        TerminalBridge.send(text, to: session, completion: handle)
     }
 
     func markSeen() {
@@ -338,7 +403,18 @@ final class AgentStore: NSObject, ObservableObject {
     }
 
     func dismiss(_ session: AgentSession) {
+        // A chat still waiting hears "no answer" and asks in the chat instead.
+        sessions.first(where: { $0.id == session.id })?.answer?.close()
         remove(session.id)
+    }
+
+    /// The chat stopped waiting (Claude was stopped, or the tool timed out).
+    private func questionWithdrawn(_ id: String, connection: HookConnection) {
+        guard let index = sessions.firstIndex(where: { $0.id == id }), sessions[index].answer === connection else { return }
+        sessions[index].answer = nil
+        sessions[index].question = nil
+        sessions[index].status = .idle
+        sessions[index].activity = "Stopped waiting"
     }
 
     // MARK: - Bookkeeping
