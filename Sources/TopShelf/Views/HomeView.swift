@@ -44,6 +44,10 @@ struct HomeView: View {
         let columns = layout.columns(for: page)
         let units = max(columns.reduce(0) { $0 + $1.units }, 1)
         let unit = max(0, width - spacing * CGFloat(max(columns.count - 1, 0))) / units
+        // A page of only Short widgets already gets a half-height island (see
+        // AppModel.pageFit), so they fill it rather than keeping half of it.
+        let islandHalved = Prefs.shared.fitIslandToPage && !layout.editing && !Prefs.shared.agentAlerts
+            && columns.allSatisfy { $0.slots.count == 1 && $0.slots[0].size == .short }
         return HStack(alignment: .top, spacing: spacing) {
             ForEach(columns) { column in
                 VStack(spacing: spacing) {
@@ -51,7 +55,7 @@ struct HomeView: View {
                         WidgetHost(slot: slot, state: state, layout: layout, model: model)
                     }
                     // A lone short widget keeps its half height.
-                    if column.slots.count == 1, column.slots[0].size == .short {
+                    if column.slots.count == 1, column.slots[0].size == .short, !islandHalved {
                         Color.clear
                     }
                 }
@@ -411,7 +415,7 @@ struct NowPlayingView: View {
             VStack(alignment: .leading, spacing: 10) {
                 heading(track)
                 Spacer(minLength: 0)
-                PlaybackBar(model: model, track: track)
+                PlaybackBar(model: model, track: track, showsTimes: width >= 220)
                 controls(track)
             }
     }

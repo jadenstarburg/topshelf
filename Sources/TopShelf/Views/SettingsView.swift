@@ -197,6 +197,8 @@ struct SettingsView: View {
                             .disabled(prefs.stayOpen)
                         }
                         .help("How long the island waits after the pointer leaves it before closing")
+                        toggle("Fit the island to each Home page", $prefs.fitIslandToPage)
+                            .help("A page with only a few widgets gets a narrower island, and a page of only Short widgets a shorter one")
                         toggle("Stay open until I close it", $prefs.stayOpen)
                             .help("The island stays open when the pointer leaves. Close it with the X in the tab bar or a swipe up on its top edge.")
                         HStack(spacing: 6) {

@@ -311,10 +311,15 @@ final class HomeLayout: ObservableObject {
     }
 
     /// Packs a page into columns: consecutive short widgets pair up and stack.
+    /// With "Fit the island to each Home page" on, a page of nothing but Short
+    /// widgets (up to four) lays them side by side instead, under a half-height island.
     func columns(for page: HomePage) -> [WidgetColumn] {
         var columns: [WidgetColumn] = []
+        let sideBySide = Prefs.shared.fitIslandToPage
+            && page.slots.allSatisfy { $0.size == .short }
+            && CGFloat(page.slots.count) * WidgetSize.short.units <= HomeLayout.maxUnits
         for slot in page.slots {
-            if slot.size == .short,
+            if slot.size == .short, !sideBySide,
                let last = columns.last,
                last.slots.count == 1,
                last.slots[0].size == .short {

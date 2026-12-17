@@ -84,9 +84,10 @@ final class SmokeTest {
         // A meeting reminder: the wider peek with a Join button.
         after(delay) {
             let event = CalEvent(id: "m", title: "Weekly sync", start: Date().addingTimeInterval(4 * 60 + 30), end: Date().addingTimeInterval(34 * 60), isAllDay: false, color: .systemBlue, location: nil, joinURL: URL(string: "https://meet.google.com/abc-defg-hij"), calendarID: "a")
-            self.controller.showToast(AppModel.meetingPeek(event, now: Date()), seconds: 2.5)
+            self.controller.showToast(AppModel.meetingPeek(event, now: Date()), seconds: 4)
         }
-        delay += 1.2
+        // A peek that follows another toast takes about a second to draw.
+        delay += 1.8
         after(delay) { self.snapshot("peek-meeting") }
         delay += 2
         // A level peek, the way a volume key press shows.
@@ -146,6 +147,16 @@ final class SmokeTest {
             }),
             ("sizes-small-2", {
                 layout.pages.append(HomePage(name: "Small 2", slots: [.timer, .weather, .agenda, .clipboard, .shelf].map { WidgetSlot(kind: $0, size: .narrow) }))
+                layout.select(layout.pages.count - 1)
+            }),
+            // A page of only Short widgets: side by side under a half-height island.
+            ("fit-short", {
+                layout.pages.append(HomePage(name: "Fit", slots: [.music, .timer, .weather].map { WidgetSlot(kind: $0, size: .short) }))
+                layout.select(layout.pages.count - 1)
+            }),
+            // Two Medium widgets: a narrower island.
+            ("fit-narrow", {
+                layout.pages.append(HomePage(name: "Fit 2", slots: [.music, .reminders].map { WidgetSlot(kind: $0, size: .medium) }))
                 layout.select(layout.pages.count - 1)
             }),
             ("sizes-short", {

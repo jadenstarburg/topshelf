@@ -92,6 +92,9 @@ struct TimerWidget: View {
                 .monospacedDigit()
                 .foregroundStyle(done ? Theme.success : TimerWidget.orange)
                 .contentTransition(.numericText(countsDown: true))
+                // Shrinks rather than wrapping in a narrow widget.
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
             if size == .short || height < 110 {
                 HStack(spacing: 10) {
                     readout.font(.system(size: 24, weight: .semibold))

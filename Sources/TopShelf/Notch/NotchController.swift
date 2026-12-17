@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import SwiftUI
 
 enum NotchTab: String, CaseIterable {
     case home, inbox, notifications, agents, settings
@@ -28,6 +29,11 @@ enum NotchTab: String, CaseIterable {
 /// Sizes shared by the controller (hit-testing) and the SwiftUI views (drawing).
 /// Tweak these to change how big the island is.
 enum NotchMetrics {
+    /// A Home page that fits in less than the full island never gets narrower
+    /// than this, so the date, the notch gap and the page names still fit.
+    static let minFittedWidth: CGFloat = 560
+    /// Open island height that isn't the widget row: header and margins.
+    static let openChromeHeight: CGFloat = 58
     /// How far below the top of the screen a file drag opens the island.
     static let dragApproachDistance: CGFloat = 150
 
@@ -164,6 +170,8 @@ final class NotchController: NSObject {
     private var swipeConsumed = false
     private var lastSwipe = Date.distantPast
     private var dragIdleTicks = 0
+    private var fullOpenSize = CGSize(width: 820, height: 240)
+    private var pageFit: (units: CGFloat, allShort: Bool)?
     /// The drag pasteboard's change count while no button is held. If it has
     /// moved on once the button is down, something with content (a file, an
     /// image) is being dragged, not a window or a selection rectangle.
@@ -313,8 +321,11 @@ final class NotchController: NSObject {
             ?? min(NotchMetrics.maxOpenSize.height, max(NotchMetrics.minOpenHeight, allowed))
         let openWidth = min(NotchMetrics.maxOpenSize.width, screen.frame.width - 160)
         let openSize = CGSize(width: openWidth, height: openHeight)
-        if state.openSize != openSize { state.openSize = openSize }
+        fullOpenSize = openSize
+        applyFit(animated: false)
 
+        // The panel always has room for the full island; a fitted one sits in
+        // the middle of it, and the clear margin around it lets clicks through.
         let width = openSize.width + 2 * NotchMetrics.panelPadding
         let height = openSize.height + NotchMetrics.tabBarSpace + NotchMetrics.panelPadding
         let frame = NSRect(
@@ -324,6 +335,37 @@ final class NotchController: NSObject {
             height: height
         )
         panel.setFrame(frame, display: true)
+    }
+
+    /// How much of the island the current Home page needs: its width in layout
+    /// units, and whether every widget on it is Short (half height). Nil means
+    /// the full island (another tab, edit mode, the setting off).
+    func setPageFit(_ fit: (units: CGFloat, allShort: Bool)?) {
+        let changed = fit?.units != pageFit?.units || fit?.allShort != pageFit?.allShort
+        pageFit = fit
+        if changed { applyFit(animated: state.isOpen) }
+    }
+
+    private func applyFit(animated: Bool) {
+        var size = fullOpenSize
+        if let fit = pageFit {
+            // Matches ExpandedView's side padding, so units keep their usual width.
+            let inset = 2 * (NotchMetrics.openTopRadius + 12)
+            let content = fullOpenSize.width - inset
+            let needed = (content * fit.units / HomeLayout.maxUnits + inset).rounded(.up)
+            size.width = min(fullOpenSize.width, max(NotchMetrics.minFittedWidth, needed))
+            if fit.allShort {
+                // Half the widget row goes; the header and margins stay.
+                let row = fullOpenSize.height - NotchMetrics.openChromeHeight
+                size.height = (fullOpenSize.height - row / 2).rounded()
+            }
+        }
+        guard state.openSize != size else { return }
+        if animated {
+            withAnimation(.snappy(duration: 0.28)) { state.openSize = size }
+        } else {
+            state.openSize = size
+        }
     }
 
     /// The strip that opens the island when touched: the notch plus any visible ears.

@@ -202,6 +202,20 @@ final class AppModel {
         controller.showsEars = { [weak self] in self?.showsEars ?? false }
         controller.willOpen = { [weak self] dragging in self?.chooseTab(dragging: dragging) }
         controller.onSwipe = { [weak self] direction in self?.layout.go(by: direction) }
+        // Fit the island to the Home page on show. Received on the main queue so
+        // the values have changed by the time it runs.
+        Publishers.MergeMany(
+            layout.$pages.map { _ in () }.eraseToAnyPublisher(),
+            layout.$pageIndex.map { _ in () }.eraseToAnyPublisher(),
+            layout.$editing.map { _ in () }.eraseToAnyPublisher(),
+            notch.$tab.map { _ in () }.eraseToAnyPublisher(),
+            notch.$fileDrag.map { _ in () }.eraseToAnyPublisher(),
+            Prefs.shared.$fitIslandToPage.map { _ in () }.eraseToAnyPublisher(),
+            Prefs.shared.$agentAlerts.map { _ in () }.eraseToAnyPublisher()
+        )
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self, weak controller] in controller?.setPageFit(self?.pageFit) }
+        .store(in: &cancellables)
         // Size settings take effect as soon as they change.
         Prefs.shared.$maxHeightFraction
             .dropFirst()
@@ -221,6 +235,17 @@ final class AppModel {
                 DispatchQueue.main.async { controller?.reposition() }
             }
             .store(in: &cancellables)
+    }
+
+    /// What the current Home page needs (see NotchController.setPageFit).
+    private var pageFit: (units: CGFloat, allShort: Bool)? {
+        guard Prefs.shared.fitIslandToPage, notch.tab == .home, !layout.editing, !notch.fileDrag,
+              let page = layout.currentPage, !page.slots.isEmpty else { return nil }
+        let columns = layout.columns(for: page)
+        let units = columns.reduce(0) { $0 + $1.units }
+        // The agent strip under the widgets needs the full height.
+        let allShort = !Prefs.shared.agentAlerts && columns.allSatisfy { $0.slots.count == 1 && $0.slots[0].size == .short }
+        return (units, allShort)
     }
 
     private func peekAtTrack() {

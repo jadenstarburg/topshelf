@@ -25,6 +25,9 @@ final class Prefs: ObservableObject {
     /// Keep the open island open until you close it (the X in the tab bar, or
     /// a swipe up), however far the pointer wanders.
     @Published var stayOpen: Bool { didSet { defaults.set(stayOpen, forKey: "stayOpen") } }
+    /// Home pages that don't need the whole island get a narrower (and, if
+    /// every widget is Short, shorter) one.
+    @Published var fitIslandToPage: Bool { didSet { defaults.set(fitIslandToPage, forKey: "fitIslandToPage") } }
     @Published var hapticOnOpen: Bool { didSet { defaults.set(hapticOnOpen, forKey: "hapticOnOpen") } }
     /// Hold permission prompts so they can be answered from the notch.
     @Published var approveFromNotch: Bool { didSet { defaults.set(approveFromNotch, forKey: "approveFromNotch") } }
@@ -82,6 +85,7 @@ final class Prefs: ObservableObject {
             "hoverDelay": 0.08,
             "closeDelay": 0.12,
             "stayOpen": false,
+            "fitIslandToPage": true,
             "hapticOnOpen": true,
             "approveFromNotch": true,
             "permissionHoldSeconds": 300.0,
@@ -109,6 +113,7 @@ final class Prefs: ObservableObject {
         hoverDelay = store.double(forKey: "hoverDelay")
         closeDelay = store.double(forKey: "closeDelay")
         stayOpen = store.bool(forKey: "stayOpen")
+        fitIslandToPage = store.bool(forKey: "fitIslandToPage")
         hapticOnOpen = store.bool(forKey: "hapticOnOpen")
         approveFromNotch = store.bool(forKey: "approveFromNotch")
         permissionHoldSeconds = store.double(forKey: "permissionHoldSeconds")
