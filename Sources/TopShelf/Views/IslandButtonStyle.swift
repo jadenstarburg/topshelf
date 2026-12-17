@@ -7,6 +7,10 @@ enum HoverShape {
     case circle
     case capsule
     case rounded(CGFloat)
+    /// A circle of a set width in the middle of the button, for when the
+    /// clickable area is bigger than what should light up (a calendar day:
+    /// the whole cell takes the click, only the day's circle highlights).
+    case disc(CGFloat)
 }
 
 /// How buttons in the island answer the pointer, so they feel like the system's:
@@ -48,7 +52,7 @@ private struct IslandButtonBody: View {
     private var dip: CGFloat {
         guard pressed, !reduceMotion else { return 1 }
         switch hover {
-        case .circle: return 0.92
+        case .circle, .disc: return 0.92
         case .capsule: return 0.97
         case .none, .rounded: return 1
         }
@@ -78,6 +82,7 @@ private struct IslandButtonBody: View {
         case .circle: Circle().fill(fill)
         case .capsule: Capsule().fill(fill)
         case .rounded(let radius): RoundedRectangle(cornerRadius: radius, style: .continuous).fill(fill)
+        case .disc(let width): Circle().fill(fill).frame(width: width, height: width)
         }
     }
 }

@@ -17,10 +17,11 @@ struct AgendaWidget: View {
     @State private var adding = false
     @State private var draft = ""
     @FocusState private var focused: Bool
-    @Environment(\.widgetHeight) private var height
-    @Environment(\.widgetWidth) private var width
 
     private let cal = Calendar.current
+
+    /// Short (half height) has no room for the month's name above the list.
+    private var compact: Bool { size == .short }
 
     var body: some View {
         Group {
@@ -39,9 +40,9 @@ struct AgendaWidget: View {
             } else if size == .wide {
                 HStack(alignment: .top, spacing: 12) {
                     MonthGrid(month: $month, selected: $selected, busyDays: busyDays, onAdd: startAdding)
-                        // Wider as the island gets taller, so the days stay round.
-                        // ...but the list beside it keeps at least 180 pt.
-                        .frame(width: max(178, min(MonthGrid.width(forHeight: height), width - 13 - 180)))
+                        // One width whatever the island's height: a taller island
+                        // makes the month taller, and the list keeps the rest.
+                        .frame(width: MonthGrid.width)
                     Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1)
                     agendaColumn
                 }
@@ -64,8 +65,8 @@ struct AgendaWidget: View {
     private var agendaColumn: some View {
         VStack(alignment: .leading, spacing: 6) {
             if size != .wide || adding {
-                HStack {
-                    if size != .wide {
+                if size != .wide, !compact {
+                    HStack {
                         Text(selected.formatted(.dateTime.month(.wide)).uppercased())
                             .font(.system(size: TextSize.label, weight: .bold))
                             .foregroundStyle(Theme.danger)
@@ -108,10 +109,20 @@ struct AgendaWidget: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, EdgeFade.height)
                 }
+                .fadesAtBottom()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .overlay(alignment: .topTrailing) {
+            // In Short the add button shares the first line ("TODAY") instead
+            // of taking a line of its own, so a whole row fits underneath.
+            if compact, !adding {
+                IconButton(symbol: "plus", size: 11, help: "Add a reminder", action: startAdding)
+                    .offset(y: -6)
+            }
+        }
     }
 
     private func eventRow(_ event: CalEvent) -> some View {
@@ -284,21 +295,23 @@ struct MonthGrid: View {
     /// Height for the header and weekday letters above the weeks.
     private static let chrome: CGFloat = 18 + 11 + 2 * 3
 
-    /// Each week's row fills its share of the widget's height (taller islands,
-    /// from Settings > Max height, get bigger days), never smaller than before.
+    /// The grid is always this wide. A taller island (Settings > Max height)
+    /// makes the month taller, never wider.
+    static let width: CGFloat = 178
+
+    /// The circle behind today and the picked day. The numbers and this circle
+    /// stay one size whatever the island's height.
+    private static let dayCircle: CGFloat = 20
+
+    /// Each week's row takes its share of the widget's height, so a taller
+    /// island puts more air between the weeks rather than bigger numbers.
     private func rowHeight(weeks: Int) -> CGFloat {
         let rows = max(1, CGFloat(weeks))
         return max(18, ((height - MonthGrid.chrome - (rows - 1)) / rows).rounded(.down))
     }
 
-    /// The day circle: as tall as the row allows, up to a comfortable size.
-    private func diameter(weeks: Int) -> CGFloat { min(rowHeight(weeks: weeks), 30) }
-
-    /// Column width for a given widget height: about 1.4 circles per day.
-    static func width(forHeight height: CGFloat) -> CGFloat {
-        let row = max(18, ((height - chrome - 5) / 6).rounded(.down))
-        return min(300, max(178, min(row, 30) * 7 * 1.4))
-    }
+    /// Only shrinks, and only when the rows are tighter than the circle.
+    private func diameter(weeks: Int) -> CGFloat { min(rowHeight(weeks: weeks), MonthGrid.dayCircle) }
 
     var body: some View {
         let weeks = weeksShown
@@ -325,18 +338,25 @@ struct MonthGrid: View {
                 }
             }
             let start = MonthGrid.gridStart(for: month)
-            VStack(spacing: 1) {
-                ForEach(0..<weeks, id: \.self) { week in
-                    HStack(spacing: 0) {
-                        ForEach(0..<7, id: \.self) { weekday in
-                            if let day = cal.date(byAdding: .day, value: week * 7 + weekday, to: start) {
-                                dayCell(day, circle: circle)
+            // Changing month: the old weeks fade out as the new ones fade in, on
+            // top of each other, so the numbers don't just snap.
+            ZStack(alignment: .top) {
+                VStack(spacing: 1) {
+                    ForEach(0..<weeks, id: \.self) { week in
+                        HStack(spacing: 0) {
+                            ForEach(0..<7, id: \.self) { weekday in
+                                if let day = cal.date(byAdding: .day, value: week * 7 + weekday, to: start) {
+                                    dayCell(day, circle: circle)
+                                }
                             }
                         }
+                        .frame(height: row)
                     }
-                    .frame(height: row)
                 }
+                .id(month)
+                .transition(.opacity)
             }
+            .animation(.easeOut(duration: 0.15), value: month)
         }
         .contentShape(Rectangle())
         // A two-finger swipe could page months, but horizontal swipes already
@@ -358,19 +378,21 @@ struct MonthGrid: View {
                     Circle().fill(Color.white.opacity(0.16))
                 }
                 Text("\(cal.component(.day, from: day))")
-                    .font(.system(size: max(9.5, circle * 0.5), weight: isToday || isSelected ? .bold : .medium).monospacedDigit())
+                    .font(.system(size: TextSize.label, weight: isToday || isSelected ? .bold : .medium).monospacedDigit())
                     .foregroundStyle(isToday ? Color.white : (inMonth ? Color.white.opacity(0.85) : Theme.tertiary.opacity(0.7)))
             }
             .frame(width: circle, height: circle)
             .overlay(alignment: .bottom) {
                 if busyDays.contains(cal.startOfDay(for: day)), !isToday {
-                    Circle().fill(Theme.secondary).frame(width: 2.5, height: 2.5).offset(y: circle > 22 ? -1 : 2)
+                    Circle().fill(Theme.secondary).frame(width: 2.5, height: 2.5).offset(y: 2)
                 }
             }
-            .frame(maxWidth: .infinity)
+            // The whole cell takes the click, however far apart the weeks are;
+            // only the day's own circle lights up under the pointer.
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
         }
-        .buttonStyle(IslandButtonStyle())
+        .buttonStyle(IslandButtonStyle(hover: .disc(circle)))
     }
 
     /// Only the weeks this month touches (four to six), so the grid stays short.

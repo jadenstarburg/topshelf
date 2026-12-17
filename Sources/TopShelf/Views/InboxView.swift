@@ -440,11 +440,13 @@ struct DuetWidget: View {
                             .lineLimit(1)
                             .fixedSize()
                         Spacer(minLength: 2)
+                        shortTime(replies.first)
                         PillButton(title: "Open", symbol: "arrow.up.forward.app", tint: Theme.accent, action: inbox.openDuet)
                             .fixedSize()
                     }
-                    HStack {
+                    HStack(spacing: 6) {
                         Spacer(minLength: 0)
+                        shortTime(replies.first)
                         PillButton(title: "Open", symbol: "arrow.up.forward.app", tint: Theme.accent, action: inbox.openDuet)
                             .fixedSize()
                     }
@@ -467,15 +469,28 @@ struct DuetWidget: View {
                                     .font(.system(size: TextSize.body))
                                     .lineLimit(size == .short ? 2 : 5)
                                     .fixedSize(horizontal: false, vertical: true)
-                                Text(InboxRow.shortTime(reply.date))
-                                    .font(.system(size: TextSize.caption, weight: .medium))
-                                    .foregroundStyle(Theme.tertiary)
+                                if size != .short {
+                                    Text(InboxRow.shortTime(reply.date))
+                                        .font(.system(size: TextSize.caption, weight: .medium))
+                                        .foregroundStyle(Theme.tertiary)
+                                }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                 }
             }
+        }
+    }
+
+    /// Short has room for two lines of the reply and nothing under them, so its
+    /// time sits beside the Open button instead.
+    @ViewBuilder private func shortTime(_ reply: SystemNotification?) -> some View {
+        if size == .short, let reply {
+            Text(InboxRow.shortTime(reply.date))
+                .font(.system(size: TextSize.caption, weight: .medium))
+                .foregroundStyle(Theme.tertiary)
+                .fixedSize()
         }
     }
 }
