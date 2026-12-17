@@ -109,7 +109,7 @@ Adding a Home widget: a `case` in `WidgetKind`, a view, and a `case` in `WidgetH
 - The Inbox tab shows only unread by default (`Prefs.inboxUnreadOnly`, switch in the tab and in Settings > Inbox); the row that's open stays listed.
 - Inbox reads the notification and Messages databases with Full Disk Access; the owner turns off system banners per app themselves.
 - Inbox tab is texts and email only; every other notification goes in the Notifications tab. Email is decided by app (`InboxModel.mailApps`) or a web-mail site named in a browser notification.
-- No Images tab or image converter (the owner had it removed). Anything dropped on the island goes on the Shelf, and a file drag opens the island 150 pt below the top of the screen so the drop happens before macOS's Mission Control edge.
+- No Images tab (the owner had it removed). Convert and Remove background are right-click actions on image items in the Shelf (`Home/ImageTools.swift`); results are new files in `ShelfModel.ownFolder`, added beside the original, which is never modified. Anything dropped on the island goes on the Shelf, and a file drag opens the island 150 pt below the top of the screen so the drop happens before macOS's Mission Control edge.
 - Claude Duet: no chat in the notch (Duet has no interface for other apps). Its notifications show in the Inbox and the Duet widget opens the app. No Duet button in the tab strip (the owner had it removed).
 - Cloud Claude Code sessions: pinned by link, message via `claude -p ... --cloud <id>`, no live status (no API for it).
 

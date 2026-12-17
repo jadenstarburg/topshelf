@@ -402,7 +402,12 @@ struct ShelfWidget: View {
                     ScrollView(.vertical, showsIndicators: false) {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 58), spacing: 6)], spacing: 6) {
                             ForEach(shelf.items) { item in
-                                ShelfCell(item: item, shelf: shelf)
+                                ShelfCell(
+                                    item: item,
+                                    shelf: shelf,
+                                    working: shelf.working.contains(item.id),
+                                    failure: shelf.failures[item.id]
+                                )
                             }
                         }
                     }
@@ -456,6 +461,9 @@ struct ShelfWidget: View {
 private struct ShelfCell: View {
     let item: ShelfItem
     let shelf: ShelfModel
+    /// Passed in rather than read from `shelf`, so the cell redraws when they change.
+    let working: Bool
+    let failure: String?
 
     var body: some View {
         VStack(spacing: 2) {
@@ -464,25 +472,50 @@ private struct ShelfCell: View {
                 .aspectRatio(contentMode: .fit)
                 .frame(width: 38, height: 38)
                 .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-            Text(item.name)
+                .opacity(working ? 0.35 : 1)
+                .overlay {
+                    if working {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+            // A failed Convert or Remove background briefly takes the name's place.
+            Text(failure ?? item.name)
                 .font(.system(size: TextSize.caption))
-                .foregroundStyle(Theme.secondary)
+                .foregroundStyle(failure == nil ? Theme.secondary : Theme.danger)
                 .lineLimit(1)
-                .truncationMode(.middle)
+                .truncationMode(failure == nil ? .middle : .tail)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 3)
         .contentShape(Rectangle())
-        .help(ShelfCell.tooltip(item))
+        .help(failure ?? ShelfCell.tooltip(item))
         .onDrag { NSItemProvider(contentsOf: item.url) ?? NSItemProvider() }
         .onTapGesture(count: 2) { shelf.open(item) }
+        // The island stays open while any menu is up (NotchController watches menu tracking).
         .contextMenu {
             Button("Open") { shelf.open(item) }
             Button("Show in Finder") { shelf.reveal(item) }
             Button("AirDrop…") { shelf.airDrop([item]) }
+            if item.isImage {
+                Divider()
+                Menu("Convert to") {
+                    ForEach(ShelfCell.targets(for: item)) { format in
+                        Button(format.label) { shelf.convert(item, to: format) }
+                    }
+                }
+                .disabled(working)
+                Button("Remove background") { shelf.removeBackground(item) }
+                    .disabled(working)
+            }
             Divider()
             Button("Remove from shelf") { shelf.remove(item) }
         }
+    }
+
+    /// Every format this Mac can write, minus the one the image already is.
+    static func targets(for item: ShelfItem) -> [ImageFormat] {
+        let own = ImageFormat.of(item.url)
+        return ImageFormat.available.filter { $0 != own }
     }
 
     /// The name, and when it leaves the shelf.

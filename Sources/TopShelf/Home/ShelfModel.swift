@@ -36,7 +36,8 @@ final class ShelfModel: NSObject, ObservableObject, NSSharingServiceDelegate {
     private var sweepTimer: Timer?
     private var shareTimeout: DispatchWorkItem?
 
-    /// Where TopShelf keeps files it made itself (images dragged from a browser).
+    /// Where TopShelf keeps files it made itself (images dragged from a browser,
+    /// and the results of Convert and Remove background).
     static let ownFolder = Paths.supportDir.appendingPathComponent("shelf", isDirectory: true)
 
     override init() {
@@ -140,6 +141,65 @@ final class ShelfModel: NSObject, ObservableObject, NSSharingServiceDelegate {
     func remove(_ item: ShelfItem) {
         items.removeAll { $0.id == item.id }
         save()
+    }
+
+    // MARK: Image tools
+
+    /// Items being converted right now; their cells show a spinner.
+    @Published private(set) var working: Set<UUID> = []
+    /// A one-line reason the last Convert or Remove background failed, per item.
+    @Published private(set) var failures: [UUID: String] = [:]
+    private let imageQueue = DispatchQueue(label: "topshelf.shelf-images", qos: .userInitiated)
+
+    func convert(_ item: ShelfItem, to format: ImageFormat) {
+        runImageTool(on: item) { source, folder in try ImageTools.convert(source, to: format, in: folder) }
+    }
+
+    func removeBackground(_ item: ShelfItem) {
+        runImageTool(on: item) { source, folder in try ImageTools.removeBackground(source, in: folder) }
+    }
+
+    /// The result goes in TopShelf's own folder, so it expires like a browser
+    /// image does, and sits on the shelf right after the original. The original
+    /// file is only read.
+    private func runImageTool(on item: ShelfItem, _ work: @escaping (URL, URL) throws -> URL) {
+        guard item.isImage, !working.contains(item.id) else { return }
+        working.insert(item.id)
+        failures[item.id] = nil
+        let source = item.url
+        let folder = ShelfModel.ownFolder
+        imageQueue.async { [weak self] in
+            let result = Result { try work(source, folder) }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.working.remove(item.id)
+                switch result {
+                case .success(let url):
+                    self.insert(url, after: item.id)
+                case .failure(let error):
+                    self.showFailure(error.localizedDescription, for: item.id)
+                }
+            }
+        }
+    }
+
+    private func insert(_ url: URL, after id: UUID) {
+        let made = ShelfModel.makeItem(url, added: Date())
+        if let index = items.firstIndex(where: { $0.id == id }) {
+            items.insert(made, at: index + 1)
+        } else {
+            items.append(made)
+        }
+        save()
+    }
+
+    /// Errors fade after a few seconds so a stale one doesn't sit on the cell all day.
+    private func showFailure(_ message: String, for id: UUID) {
+        failures[id] = message
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            guard let self, self.failures[id] == message else { return }
+            self.failures[id] = nil
+        }
     }
 
     func clear() {
