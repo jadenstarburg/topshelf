@@ -442,10 +442,11 @@ final class AppModel {
             // Opened by dragging something onto the notch: the Shelf drop target takes over.
         } else if Prefs.shared.agentAlerts, agents.attentionCount > 0 {
             notch.tab = .agents
-        } else if Date().timeIntervalSince(lastClosed) > 4 {
-            // A quick out-and-back keeps your place; otherwise start on the tab
-            // chosen in Settings > General > "Opens to" (Home unless changed).
-            notch.tab = NotchTab(rawValue: Prefs.shared.openTab) ?? .home
+        } else if let chosen = NotchTab(rawValue: Prefs.shared.openTab) {
+            // Settings > General > "Opens to": always land on the chosen tab,
+            // wherever you left off. "Last view" (any other value) leaves the
+            // tab alone, so the island reopens where you were.
+            notch.tab = chosen
         }
     }
 }

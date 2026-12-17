@@ -205,13 +205,15 @@ struct SettingsView: View {
                             ForEach(NotchTab.allCases.filter { $0 != .settings }, id: \.self) { tab in
                                 Text(tab.label).tag(tab.rawValue)
                             }
+                            Divider()
+                            Text("Last view").tag("last")
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
                         .controlSize(.small)
                         .frame(width: 130)
                     }
-                    .help("The tab you land on each time the island opens. Coming straight back within a few seconds keeps your place, and reaching for a toast opens what it was about.")
+                    .help("The tab you land on every time the island opens, wherever you left off. Last view reopens where you were instead. Reaching for a toast still opens what it was about.")
                     HStack {
                         label("Close after")
                         Picker("", selection: $prefs.closeDelay) {
