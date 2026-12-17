@@ -104,8 +104,47 @@ struct WidgetSlot: Codable, Identifiable, Equatable {
     var id = UUID()
     var kind: WidgetKind
     var size: WidgetSize
+    /// How wide a half-height widget's column is. Only read when `size` is
+    /// `.short`; nil means Medium, which is what every half-height widget was
+    /// before other widths could stack, so older saved layouts read the same.
+    /// Never `.short` itself.
+    var stackWidth: WidgetSize? = nil
 
-    enum CodingKeys: String, CodingKey { case id, kind, size }
+    enum CodingKeys: String, CodingKey { case id, kind, size, stackWidth }
+
+    /// Whether this widget is half height (and so can stack with a partner).
+    var isStacked: Bool { size == .short }
+
+    /// The width class of the widget's column: its own size, or for a
+    /// half-height widget the width it was given.
+    var width: WidgetSize { isStacked ? (stackWidth ?? .medium) : size }
+
+    /// How many units of the page's width this widget's column takes. The one
+    /// place layout asks, so half-height widgets of any width add up right.
+    var units: CGFloat { width.units }
+
+    /// Half height on keeps the widget's width; off gives it back as a full-height size.
+    mutating func setStacked(_ stacked: Bool) {
+        if stacked, !isStacked {
+            stackWidth = size == .medium ? nil : size
+            size = .short
+        } else if !stacked, isStacked {
+            size = stackWidth ?? .medium
+            stackWidth = nil
+        }
+    }
+
+    /// Changes the width and leaves half height as it was. Asking for `.short`
+    /// (as older code did) means "make it half height" at its current width.
+    mutating func resize(to newSize: WidgetSize) {
+        if newSize == .short {
+            setStacked(true)
+        } else if isStacked {
+            stackWidth = newSize == .medium ? nil : newSize
+        } else {
+            size = newSize
+        }
+    }
 }
 
 struct HomePage: Codable, Identifiable, Equatable {
@@ -129,6 +168,10 @@ extension WidgetSlot {
         id = (try? values.decode(UUID.self, forKey: .id)) ?? UUID()
         kind = try values.decode(WidgetKind.self, forKey: .kind)
         size = (try? values.decode(WidgetSize.self, forKey: .size)) ?? kind.defaultSize
+        // Missing (older layouts) or unrecognised reads as Medium width.
+        // `.short` isn't a width, so it's treated the same way.
+        let width: WidgetSize? = try? values.decodeIfPresent(WidgetSize.self, forKey: .stackWidth)
+        stackWidth = width == .short ? nil : width
     }
 }
 
@@ -317,19 +360,42 @@ final class HomeLayout: ObservableObject {
         pages[index].slots.swapAt(from, to)
     }
 
-    /// Whether the widget could take `size` without overflowing its page.
+    /// Whether the widget could take `size` without overflowing its page. For a
+    /// half-height widget `size` is its new width and it stays half height.
     func fits(_ slotID: UUID, as size: WidgetSize) -> Bool {
-        guard let index = currentIndex,
-              let position = pages[index].slots.firstIndex(where: { $0.id == slotID }) else { return false }
-        var trial = pages[index]
-        trial.slots[position].size = size
-        return units(of: trial) <= HomeLayout.maxUnits
+        trial(slotID) { $0.resize(to: size) }
     }
 
     func setSize(_ slotID: UUID, to size: WidgetSize) {
-        guard fits(slotID, as: size), let index = currentIndex,
+        guard fits(slotID, as: size) else { return }
+        change(slotID) { $0.resize(to: size) }
+    }
+
+    /// Whether turning half height on or off still fits the page. Halving can
+    /// cost room as well as save it: a widget that stops sharing a column, or
+    /// starts one of its own, changes how many columns the page needs.
+    func fitsStacked(_ slotID: UUID, _ stacked: Bool) -> Bool {
+        trial(slotID) { $0.setStacked(stacked) }
+    }
+
+    func setStacked(_ slotID: UUID, _ stacked: Bool) {
+        guard fitsStacked(slotID, stacked) else { return }
+        change(slotID) { $0.setStacked(stacked) }
+    }
+
+    /// Tries a change on a copy of the current page and says whether it fits.
+    private func trial(_ slotID: UUID, _ edit: (inout WidgetSlot) -> Void) -> Bool {
+        guard let index = currentIndex,
+              let position = pages[index].slots.firstIndex(where: { $0.id == slotID }) else { return false }
+        var trial = pages[index]
+        edit(&trial.slots[position])
+        return units(of: trial) <= HomeLayout.maxUnits
+    }
+
+    private func change(_ slotID: UUID, _ edit: (inout WidgetSlot) -> Void) {
+        guard let index = currentIndex,
               let position = pages[index].slots.firstIndex(where: { $0.id == slotID }) else { return }
-        pages[index].slots[position].size = size
+        edit(&pages[index].slots[position])
     }
 
     /// Shows the page that has `kind`, adding the widget somewhere if no page has it yet.
@@ -349,22 +415,26 @@ final class HomeLayout: ObservableObject {
         pageIndex = pages.count - 1
     }
 
-    /// Packs a page into columns: consecutive short widgets pair up and stack.
-    /// With "Fit the island to each Home page" on, a page of nothing but Short
-    /// widgets (up to four) lays them side by side instead, under a half-height island.
+    /// Packs a page into columns: consecutive half-height widgets of the same
+    /// width pair up and stack (a half-height Wide over a half-height Medium
+    /// would leave a ragged gap, so those each get their own column).
+    /// With "Fit the island to each Home page" on, a page of nothing but
+    /// half-height widgets that fit in one row lays them side by side instead,
+    /// under a half-height island.
     func columns(for page: HomePage) -> [WidgetColumn] {
         var columns: [WidgetColumn] = []
         let sideBySide = Prefs.shared.fitIslandToPage
-            && page.slots.allSatisfy { $0.size == .short }
-            && CGFloat(page.slots.count) * WidgetSize.short.units <= HomeLayout.maxUnits
+            && page.slots.allSatisfy(\.isStacked)
+            && page.slots.reduce(0) { $0 + $1.units } <= HomeLayout.maxUnits
         for slot in page.slots {
-            if slot.size == .short, !sideBySide,
+            if slot.isStacked, !sideBySide,
                let last = columns.last,
                last.slots.count == 1,
-               last.slots[0].size == .short {
+               last.slots[0].isStacked,
+               last.slots[0].units == slot.units {
                 columns[columns.count - 1].slots.append(slot)
             } else {
-                columns.append(WidgetColumn(id: slot.id, slots: [slot], units: slot.size.units))
+                columns.append(WidgetColumn(id: slot.id, slots: [slot], units: slot.units))
             }
         }
         return columns

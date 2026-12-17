@@ -80,6 +80,7 @@ struct TimerWidget: View {
     @ObservedObject var timer: TimerModel
     let size: WidgetSize
     @Environment(\.widgetHeight) private var height
+    @Environment(\.widgetWidth) private var width
     @State private var showPresets = false
 
     static let orange = Color(nsColor: .systemOrange)
@@ -95,7 +96,15 @@ struct TimerWidget: View {
                 // Shrinks rather than wrapping in a narrow widget.
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            if size == .short || height < 110 {
+            if size == .short || height < 110, width < 130 {
+                // Half height and narrow (a stacked Small): side by side the time
+                // and its button both get cut off, so the time sits on top.
+                VStack(spacing: 4) {
+                    readout.font(.system(size: TextSize.title, weight: .semibold))
+                    buttons
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if size == .short || height < 110 {
                 HStack(spacing: 10) {
                     readout.font(.system(size: TextSize.display, weight: .semibold))
                     Spacer(minLength: 0)
@@ -164,6 +173,9 @@ struct TimerWidget: View {
             Text(title)
                 .font(.system(size: TextSize.body, weight: .semibold))
                 .foregroundStyle(.white)
+                // A half-height Small timer leaves the pill little room; shrink, don't wrap.
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
                 .frame(height: 28)
                 .background(TimerWidget.orange, in: Capsule())

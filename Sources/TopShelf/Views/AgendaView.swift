@@ -17,6 +17,14 @@ struct AgendaWidget: View {
     @State private var adding = false
     @State private var draft = ""
     @FocusState private var focused: Bool
+    @Environment(\.widgetWidth) private var widgetWidth
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Width of the grid while a drag or spring-back is in progress. nil means
+    /// "use the saved width". It can sit past the limits (the rubber band).
+    @State private var liveGridWidth: CGFloat?
+    /// Width when the drag was grabbed, so the grid follows the pointer 1:1.
+    @State private var dragStartWidth: CGFloat?
+    @State private var inDetent = false
 
     private let cal = Calendar.current
 
@@ -40,10 +48,15 @@ struct AgendaWidget: View {
             } else if size == .wide {
                 HStack(alignment: .top, spacing: 12) {
                     MonthGrid(month: $month, selected: $selected, busyDays: busyDays, onAdd: startAdding)
-                        // One width whatever the island's height: a taller island
-                        // makes the month taller, and the list keeps the rest.
-                        .frame(width: MonthGrid.width)
-                    Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1)
+                        // The width is the owner's choice (drag the handle), not
+                        // the island's height: a taller island makes the month
+                        // taller, and the list keeps the rest.
+                        .frame(width: liveGridWidth ?? limited(CGFloat(Prefs.shared.agendaGridWidth)))
+                    SplitHandle(
+                        onDrag: dragChanged,
+                        onEnd: dragEnded,
+                        onReset: resetWidth
+                    )
                     agendaColumn
                 }
             } else {
@@ -57,7 +70,98 @@ struct AgendaWidget: View {
         .onChange(of: calendar.events) { _, _ in load() }
         .onChange(of: draft) { _, _ in updateLock() }
         .onChange(of: focused) { _, _ in updateLock() }
-        .onDisappear { state.setLock("agenda", false) }
+        .onDisappear {
+            state.setLock("agenda", false)
+            state.setLock("agenda-split", false)
+        }
+    }
+
+    // MARK: Dragging the split
+
+    private static let minGrid: CGFloat = 154
+    private static let maxGrid: CGFloat = 300
+    private static let minList: CGFloat = 150
+    /// The handle's 12 pt hit area plus the HStack's two 12 pt gaps.
+    private static let splitChrome: CGFloat = 12 + 12 * 2
+    private static let detentRange: CGFloat = 5
+
+    /// The widest grid this widget can hold while the list keeps its minimum.
+    /// A narrow island can push this below the 154 minimum; then the minimum
+    /// wins, since the grid cannot get smaller than its seven columns.
+    private var upperLimit: CGFloat {
+        let room = widgetWidth - Self.splitChrome - Self.minList
+        return max(Self.minGrid, min(Self.maxGrid, room))
+    }
+
+    /// A width forced into what fits right now. The saved value is left alone,
+    /// so a narrow island does not permanently shrink the owner's choice.
+    private func limited(_ width: CGFloat) -> CGFloat {
+        min(upperLimit, max(Self.minGrid, width))
+    }
+
+    /// Past a limit the grid gives a little, with more resistance the further
+    /// it is pulled, instead of stopping dead.
+    private func rubberBanded(_ width: CGFloat) -> CGFloat {
+        let low = Self.minGrid, high = upperLimit
+        let dimension: CGFloat = 60
+        func give(_ over: CGFloat) -> CGFloat { over * dimension * 0.55 / (dimension + 0.55 * abs(over)) }
+        if width < low { return low + give(width - low) }
+        if width > high { return high + give(width - high) }
+        return width
+    }
+
+    private var settle: Animation {
+        reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.3, dampingFraction: 1)
+    }
+
+    private func dragChanged(_ translation: CGFloat) {
+        if dragStartWidth == nil {
+            dragStartWidth = liveGridWidth ?? limited(CGFloat(Prefs.shared.agendaGridWidth))
+            state.setLock("agenda-split", true)
+        }
+        var width = (dragStartWidth ?? MonthGrid.width) + translation
+        // Snap to the default when close, with one tick on arriving.
+        let near = abs(width - MonthGrid.width) <= Self.detentRange
+            && MonthGrid.width >= Self.minGrid && MonthGrid.width <= upperLimit
+        if near {
+            width = MonthGrid.width
+            if !inDetent, Prefs.shared.hapticOnOpen {
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            }
+        }
+        inDetent = near
+        // No animation while dragging: the grid stays under the pointer.
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { liveGridWidth = rubberBanded(width) }
+        // The saved width is written once, when the drag ends. Saving on every
+        // movement would redraw everything that watches the preferences.
+    }
+
+    private func dragEnded() {
+        let final = limited(liveGridWidth ?? CGFloat(Prefs.shared.agendaGridWidth))
+        Prefs.shared.agendaGridWidth = Double(final)
+        withAnimation(settle) { liveGridWidth = final }
+        finishDrag()
+        // Hand control back to the saved width once the spring has settled.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            if dragStartWidth == nil { liveGridWidth = nil }
+        }
+    }
+
+    private func resetWidth() {
+        Prefs.shared.agendaGridWidth = Double(MonthGrid.width)
+        withAnimation(settle) { liveGridWidth = limited(MonthGrid.width) }
+        finishDrag()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            if dragStartWidth == nil { liveGridWidth = nil }
+        }
+    }
+
+    private func finishDrag() {
+        dragStartWidth = nil
+        inDetent = false
+        state.setLock("agenda-split", false)
     }
 
     // MARK: The list
@@ -428,5 +532,67 @@ struct MonthGrid: View {
 extension Calendar {
     func startOfMonth(for date: Date) -> Date {
         self.date(from: dateComponents([.year, .month], from: date)) ?? startOfDay(for: date)
+    }
+}
+
+
+/// The draggable line between the month and the list. It draws a thin line but
+/// takes a wider strip of pointer, so it is easy to grab.
+struct SplitHandle: View {
+    /// Horizontal distance from where the drag began.
+    let onDrag: (CGFloat) -> Void
+    let onEnd: () -> Void
+    let onReset: () -> Void
+
+    @State private var hovering = false
+    @State private var dragging = false
+    /// Whether this handle currently has the resize cursor pushed.
+    @State private var cursorPushed = false
+
+    private var bright: Bool { hovering || dragging }
+
+    var body: some View {
+        Rectangle()
+            .fill(Color.white.opacity(bright ? 0.3 : 0.08))
+            .frame(width: bright ? 2 : 1)
+            .animation(.easeOut(duration: 0.12), value: bright)
+            .frame(width: 12)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            // The panel is rarely the key window, so also set the cursor
+            // ourselves rather than relying on cursor rects.
+            .onHover { inside in
+                hovering = inside
+                setCursor(inside || dragging)
+            }
+            .gesture(
+                // Measured against the screen, not this handle: the handle moves
+                // with the drag, and distances measured from a moving view
+                // jitter and fall behind the pointer.
+                DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                    .onChanged { value in
+                        dragging = true
+                        setCursor(true)
+                        onDrag(value.translation.width)
+                    }
+                    .onEnded { _ in
+                        dragging = false
+                        setCursor(hovering)
+                        onEnd()
+                    }
+            )
+            .simultaneousGesture(TapGesture(count: 2).onEnded { onReset() })
+            // If the widget goes away mid-hover, never leave the arrows behind.
+            .onDisappear { setCursor(false) }
+    }
+
+    private func setCursor(_ on: Bool) {
+        if on, !cursorPushed {
+            NSCursor.resizeLeftRight.push()
+            cursorPushed = true
+        } else if !on, cursorPushed {
+            NSCursor.pop()
+            cursorPushed = false
+        }
     }
 }

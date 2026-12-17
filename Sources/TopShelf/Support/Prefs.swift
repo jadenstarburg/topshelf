@@ -28,6 +28,9 @@ final class Prefs: ObservableObject {
     /// Home pages that don't need the whole island get a narrower (and, if
     /// every widget is Short, shorter) one.
     @Published var fitIslandToPage: Bool { didSet { defaults.set(fitIslandToPage, forKey: "fitIslandToPage") } }
+    /// How wide the month grid is in a Wide Calendar & Reminders widget, in points.
+    /// Dragged with the handle between the month and the list; shared by every such widget.
+    @Published var agendaGridWidth: Double { didSet { defaults.set(agendaGridWidth, forKey: "agendaGridWidth") } }
     @Published var hapticOnOpen: Bool { didSet { defaults.set(hapticOnOpen, forKey: "hapticOnOpen") } }
     /// Hold permission prompts so they can be answered from the notch.
     @Published var approveFromNotch: Bool { didSet { defaults.set(approveFromNotch, forKey: "approveFromNotch") } }
@@ -87,6 +90,7 @@ final class Prefs: ObservableObject {
             "stayOpen": false,
             "fitIslandToPage": true,
             "hapticOnOpen": true,
+            "agendaGridWidth": 178.0,
             "approveFromNotch": true,
             "permissionHoldSeconds": 300.0,
             "autoOpenOnAttention": true,
@@ -115,6 +119,7 @@ final class Prefs: ObservableObject {
         stayOpen = store.bool(forKey: "stayOpen")
         fitIslandToPage = store.bool(forKey: "fitIslandToPage")
         hapticOnOpen = store.bool(forKey: "hapticOnOpen")
+        agendaGridWidth = store.double(forKey: "agendaGridWidth")
         approveFromNotch = store.bool(forKey: "approveFromNotch")
         permissionHoldSeconds = store.double(forKey: "permissionHoldSeconds")
         autoOpenOnAttention = store.bool(forKey: "autoOpenOnAttention")

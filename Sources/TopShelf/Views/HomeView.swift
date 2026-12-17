@@ -44,10 +44,10 @@ struct HomeView: View {
         let columns = layout.columns(for: page)
         let units = max(columns.reduce(0) { $0 + $1.units }, 1)
         let unit = max(0, width - spacing * CGFloat(max(columns.count - 1, 0))) / units
-        // A page of only Short widgets already gets a half-height island (see
+        // A page of only half-height widgets already gets a half-height island (see
         // AppModel.pageFit), so they fill it rather than keeping half of it.
         let islandHalved = Prefs.shared.fitIslandToPage && !layout.editing && !Prefs.shared.agentAlerts
-            && columns.allSatisfy { $0.slots.count == 1 && $0.slots[0].size == .short }
+            && columns.allSatisfy { $0.slots.count == 1 && $0.slots[0].isStacked }
         return HStack(alignment: .top, spacing: spacing) {
             ForEach(columns) { column in
                 VStack(spacing: spacing) {
@@ -55,7 +55,7 @@ struct HomeView: View {
                         WidgetHost(slot: slot, state: state, layout: layout, model: model)
                     }
                     // A lone short widget keeps its half height.
-                    if column.slots.count == 1, column.slots[0].size == .short, !islandHalved {
+                    if column.slots.count == 1, column.slots[0].isStacked, !islandHalved {
                         Color.clear
                     }
                 }
@@ -161,20 +161,33 @@ struct WidgetHost: View {
             HStack(spacing: 2) {
                 IconButton(symbol: "chevron.left", size: 11, help: "Move left") { layout.move(slot.id, by: -1) }
                 Menu {
-                    ForEach(WidgetSize.allCases, id: \.self) { size in
+                    // Width and half height are separate choices, so any width
+                    // can be halved and stack with a partner of the same width.
+                    ForEach(WidgetSize.allCases.filter { $0 != .short }, id: \.self) { size in
                         Button {
                             layout.setSize(slot.id, to: size)
                         } label: {
-                            if size == slot.size {
+                            if size == slot.width {
                                 Label("\(size.label) – \(size.detail)", systemImage: "checkmark")
                             } else {
                                 Text("\(size.label) – \(size.detail)")
                             }
                         }
-                        .disabled(size != slot.size && !layout.fits(slot.id, as: size))
+                        .disabled(size != slot.width && !layout.fits(slot.id, as: size))
                     }
+                    Divider()
+                    Button {
+                        layout.setStacked(slot.id, !slot.isStacked)
+                    } label: {
+                        if slot.isStacked {
+                            Label("Half height (stacks with another)", systemImage: "checkmark")
+                        } else {
+                            Text("Half height (stacks with another)")
+                        }
+                    }
+                    .disabled(!layout.fitsStacked(slot.id, !slot.isStacked))
                 } label: {
-                    PillButtonLabel(title: slot.size.label, symbol: "chevron.up.chevron.down")
+                    PillButtonLabel(title: slot.width.label + (slot.isStacked ? " · Half" : ""), symbol: "chevron.up.chevron.down")
                 }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
@@ -474,7 +487,23 @@ struct NowPlayingView: View {
         .animation(.easeInOut(duration: 0.6), value: model.artworkColor)
     }
 
+    @ViewBuilder
     private func controls(_ track: Track) -> some View {
+        if width < 130 {
+            // A half-height Small widget is too narrow for the full row of
+            // buttons (it would push past its column), so it gets the same
+            // equal slots the stacked layout uses, minus the player list.
+            HStack(spacing: 0) {
+                slot("backward.fill", 13, "Previous", model.previous)
+                slot(track.isPlaying ? "pause.fill" : "play.fill", 19, "Play / Pause", model.togglePlayPause)
+                slot("forward.fill", 13, "Next", model.next)
+            }
+        } else {
+            fullControls(track)
+        }
+    }
+
+    private func fullControls(_ track: Track) -> some View {
         HStack(spacing: 0) {
             IconButton(symbol: "list.bullet", size: 14, help: "Open the player", action: model.openPlayer)
             Spacer(minLength: 4)

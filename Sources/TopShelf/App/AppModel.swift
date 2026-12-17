@@ -246,7 +246,7 @@ final class AppModel {
         let columns = layout.columns(for: page)
         let units = columns.reduce(0) { $0 + $1.units }
         // The agent strip under the widgets needs the full height.
-        let allShort = !Prefs.shared.agentAlerts && columns.allSatisfy { $0.slots.count == 1 && $0.slots[0].size == .short }
+        let allShort = !Prefs.shared.agentAlerts && columns.allSatisfy { $0.slots.count == 1 && $0.slots[0].isStacked }
         return (units, allShort)
     }
 

@@ -164,6 +164,25 @@ final class SmokeTest {
                 layout.pages.append(HomePage(name: "Short", slots: [.music, .calendar, .agents, .inbox, .duet, .timer, .agenda, .shelf].map { WidgetSlot(kind: $0, size: .short) }))
                 layout.select(layout.pages.count - 1)
             }),
+            // Half height at other widths: two half-height Wides stack in one
+            // wide column, then two half-height Smalls in one narrow column.
+            ("sizes-stack", {
+                layout.pages.append(HomePage(name: "Stack", slots: [
+                    WidgetSlot(kind: .music, size: .short, stackWidth: .wide),
+                    WidgetSlot(kind: .inbox, size: .short, stackWidth: .wide),
+                    WidgetSlot(kind: .timer, size: .short, stackWidth: .narrow),
+                    WidgetSlot(kind: .reminders, size: .short, stackWidth: .narrow),
+                ]))
+                layout.select(layout.pages.count - 1)
+            }),
+            // Different widths never share a column, so each keeps its own.
+            ("sizes-stack-mixed", {
+                layout.pages.append(HomePage(name: "Stack 2", slots: [
+                    WidgetSlot(kind: .agents, size: .short, stackWidth: .large),
+                    WidgetSlot(kind: .weather, size: .short),
+                ]))
+                layout.select(layout.pages.count - 1)
+            }),
         ] + SmokeTest.widePages.map { kinds in
             ("sizes-wide-\(kinds[0].rawValue)", {
                 layout.pages.append(HomePage(name: "Wide", slots: [WidgetSlot(kind: kinds[0], size: .wide)] + kinds.dropFirst().map { WidgetSlot(kind: $0, size: .medium) }))
