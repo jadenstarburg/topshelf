@@ -139,7 +139,7 @@ struct WidgetHost: View {
         case .duet:
             DuetWidget(inbox: model.inbox, size: slot.size)
         case .reminders:
-            RemindersWidget(state: state, reminders: model.reminders, size: slot.size)
+            RemindersWidget(state: state, reminders: model.reminders, size: slot.size, lists: slot.lists) { layout.setLists(slot.id, $0) }
         case .timer:
             TimerWidget(timer: model.timer, size: slot.size)
         case .weather:

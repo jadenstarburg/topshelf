@@ -109,8 +109,12 @@ struct WidgetSlot: Codable, Identifiable, Equatable {
     /// before other widths could stack, so older saved layouts read the same.
     /// Never `.short` itself.
     var stackWidth: WidgetSize? = nil
+    /// Which Reminders lists this widget shows, as EventKit calendar
+    /// identifiers. nil means every list. Only read by Reminders widgets, so
+    /// each one on a page can show something different.
+    var lists: [String]? = nil
 
-    enum CodingKeys: String, CodingKey { case id, kind, size, stackWidth }
+    enum CodingKeys: String, CodingKey { case id, kind, size, stackWidth, lists }
 
     /// Whether this widget is half height (and so can stack with a partner).
     var isStacked: Bool { size == .short }
@@ -172,6 +176,9 @@ extension WidgetSlot {
         // `.short` isn't a width, so it's treated the same way.
         let width: WidgetSize? = try? values.decodeIfPresent(WidgetSize.self, forKey: .stackWidth)
         stackWidth = width == .short ? nil : width
+        // Missing or malformed reads as "all lists"; never loses the slot.
+        let chosen: [String]? = try? values.decodeIfPresent([String].self, forKey: .lists)
+        lists = (chosen?.isEmpty ?? true) ? nil : chosen
     }
 }
 
@@ -381,6 +388,13 @@ final class HomeLayout: ObservableObject {
     func setStacked(_ slotID: UUID, _ stacked: Bool) {
         guard fitsStacked(slotID, stacked) else { return }
         change(slotID) { $0.setStacked(stacked) }
+    }
+
+    /// Chooses which Reminders lists a Reminders widget shows. nil or an empty
+    /// list both mean all lists, stored as nil.
+    func setLists(_ slotID: UUID, _ lists: [String]?) {
+        let value = (lists?.isEmpty ?? true) ? nil : lists
+        change(slotID) { $0.lists = value }
     }
 
     /// Tries a change on a copy of the current page and says whether it fits.

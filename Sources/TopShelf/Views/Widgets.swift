@@ -530,18 +530,99 @@ struct RemindersWidget: View {
     @ObservedObject var state: NotchState
     @ObservedObject var reminders: RemindersModel
     let size: WidgetSize
+    /// The lists this widget shows (calendar identifiers); nil means all.
+    let lists: [String]?
+    /// Saves a new choice of lists for this widget.
+    let setLists: ([String]?) -> Void
 
     @State private var draft = ""
     @FocusState private var focused: Bool
 
     var body: some View {
-        switch reminders.access {
-        case .granted:
-            list
-        case .unknown:
-            prompt("Show your reminders here", button: "Allow access", action: reminders.requestAccess)
-        case .denied:
-            prompt("Reminders access is off", button: "Open Privacy Settings", action: reminders.openPrivacySettings)
+        Group {
+            switch reminders.access {
+            case .granted:
+                list
+            case .unknown:
+                prompt("Show your reminders here", button: "Allow access", action: reminders.requestAccess)
+            case .denied:
+                prompt("Reminders access is off", button: "Open Privacy Settings", action: reminders.openPrivacySettings)
+            }
+        }
+        // Right-click anywhere: the only way to choose lists on a half-height
+        // widget, which has no room for the header.
+        .contextMenu { listMenu }
+    }
+
+    /// The chosen lists that still exist. Lists deleted since the choice was
+    /// made are ignored, and if none are left the widget shows everything
+    /// rather than an empty box.
+    private var chosenLists: [ReminderList] {
+        guard let lists else { return [] }
+        return reminders.lists.filter { lists.contains($0.id) }
+    }
+
+    private var visibleItems: [ReminderItem] {
+        let chosen = Set(chosenLists.map(\.id))
+        return chosen.isEmpty ? reminders.items : reminders.items.filter { chosen.contains($0.listID) }
+    }
+
+    /// Picking a list adds it to the choice, or takes it out if it is already
+    /// there; taking out the last one goes back to all lists.
+    private func toggle(_ list: ReminderList) {
+        var ids = chosenLists.map(\.id)
+        if let at = ids.firstIndex(of: list.id) { ids.remove(at: at) } else { ids.append(list.id) }
+        setLists(ids.isEmpty ? nil : ids)
+    }
+
+    @ViewBuilder private var listMenu: some View {
+        Button {
+            setLists(nil)
+        } label: {
+            if chosenLists.isEmpty {
+                Label("All lists", systemImage: "checkmark")
+            } else {
+                Text("All lists")
+            }
+        }
+        Divider()
+        ForEach(reminders.lists) { item in
+            Button {
+                toggle(item)
+            } label: {
+                if chosenLists.contains(item) {
+                    Label(item.title, systemImage: "checkmark")
+                } else {
+                    Text(item.title)
+                }
+            }
+        }
+    }
+
+    /// One compact line naming what is shown; it is also the list picker.
+    private var header: some View {
+        let chosen = chosenLists
+        let title = chosen.count == 1 ? chosen[0].title : chosen.count > 1 ? "\(chosen.count) lists" : "Reminders"
+        let tint = chosen.count == 1 ? Color(nsColor: chosen[0].color) : Theme.secondary
+        return HStack(spacing: 0) {
+            Menu {
+                listMenu
+            } label: {
+                HStack(spacing: 4) {
+                    Text(title)
+                        .font(.system(size: TextSize.label, weight: .semibold))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: TextSize.caption, weight: .semibold))
+                }
+                .foregroundStyle(tint)
+                .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .help("Choose which lists to show")
+            Spacer(minLength: 0)
         }
     }
 
@@ -561,7 +642,8 @@ struct RemindersWidget: View {
 
     private var list: some View {
         VStack(spacing: 5) {
-            if reminders.items.isEmpty {
+            if size != .short { header }
+            if visibleItems.isEmpty {
                 VStack(spacing: 5) {
                     Image(systemName: "checkmark.circle")
                         .font(.system(size: TextSize.title, weight: .medium))
@@ -575,11 +657,14 @@ struct RemindersWidget: View {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     ScrollView(.vertical, showsIndicators: false) {
                         VStack(alignment: .leading, spacing: 4) {
-                            ForEach(reminders.items) { item in
+                            ForEach(visibleItems) { item in
                                 row(item, now: context.date)
                             }
                         }
+                        // Room for the fade, so the last row isn't cut in half.
+                        .padding(.bottom, EdgeFade.height)
                     }
+                    .fadesAtBottom()
                 }
             }
             if size != .short {
@@ -649,7 +734,9 @@ struct RemindersWidget: View {
 
     private func add() {
         guard draft.nonEmpty != nil else { return }
-        if reminders.add(draft) { draft = "" }
+        // A widget showing exactly one list adds to that list.
+        let target = chosenLists.count == 1 ? chosenLists[0].id : nil
+        if reminders.add(draft, listID: target) { draft = "" }
         updateLock()
     }
 }

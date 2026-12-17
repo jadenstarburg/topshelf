@@ -9,6 +9,9 @@ struct ReminderItem: Identifiable, Equatable {
     /// False for "due that day" reminders with no particular time.
     let hasTime: Bool
     let list: String
+    /// EventKit identifier of the list this reminder is in, so a widget can
+    /// show only the lists it was told to.
+    let listID: String
     let color: NSColor
 
     func isOverdue(at now: Date) -> Bool {
@@ -30,6 +33,13 @@ struct ReminderItem: Identifiable, Equatable {
     }
 }
 
+/// One list in the Reminders app, for the widget's list picker.
+struct ReminderList: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let color: NSColor
+}
+
 /// Open reminders from the macOS Reminders app (every list, every account),
 /// with check-off and quick add.
 final class RemindersModel: NSObject, ObservableObject {
@@ -37,6 +47,8 @@ final class RemindersModel: NSObject, ObservableObject {
 
     @Published var access: Access = .unknown
     @Published var items: [ReminderItem] = []
+    /// Every Reminders list, sorted by name.
+    @Published var lists: [ReminderList] = []
 
     /// Smoke tests show sample rows instead of your real reminders.
     var usesSampleData = false
@@ -79,6 +91,7 @@ final class RemindersModel: NSObject, ObservableObject {
 
     @objc func reload() {
         guard access == .granted, !usesSampleData else { return }
+        reloadLists()
         let predicate = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)
         _ = store.fetchReminders(matching: predicate) { [weak self] found in
             var loaded: [ReminderItem] = []
@@ -93,6 +106,7 @@ final class RemindersModel: NSObject, ObservableObject {
                     due: components.flatMap { Calendar.current.date(from: $0) },
                     hasTime: components?.hour != nil,
                     list: reminder.calendar?.title ?? "",
+                    listID: reminder.calendar?.calendarIdentifier ?? "",
                     color: color
                 ))
             }
@@ -101,6 +115,18 @@ final class RemindersModel: NSObject, ObservableObject {
                 guard let self else { return }
                 if self.items != sorted { self.items = sorted }
             }
+        }
+    }
+
+    /// Reads the list of Reminders lists. Runs on the main thread like the
+    /// rest of the store's non-fetch calls; it is a quick in-memory read.
+    private func reloadLists() {
+        let found = store.calendars(for: .reminder)
+            .map { ReminderList(id: $0.calendarIdentifier, title: $0.title, color: $0.color ?? NSColor.systemOrange) }
+            .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if self.lists != found { self.lists = found }
         }
     }
 
@@ -128,17 +154,19 @@ final class RemindersModel: NSObject, ObservableObject {
         }
     }
 
-    /// Adds to your default Reminders list. A date or time in the text
+    /// Adds to your default Reminders list, or to `listID` when given and
+    /// still there. A date or time in the text
     /// ("call the vet tomorrow at 3pm") becomes the due date.
     @discardableResult
-    func add(_ text: String) -> Bool {
+    func add(_ text: String, listID: String? = nil) -> Bool {
         let parsed = RemindersModel.parse(text)
         guard !parsed.title.isEmpty else { return false }
         if usesSampleData {
-            items = RemindersModel.sorted(items + [ReminderItem(id: UUID().uuidString, title: parsed.title, due: parsed.due, hasTime: parsed.hasTime, list: "", color: .systemOrange)])
+            items = RemindersModel.sorted(items + [ReminderItem(id: UUID().uuidString, title: parsed.title, due: parsed.due, hasTime: parsed.hasTime, list: lists.first { $0.id == listID }?.title ?? "", listID: listID ?? "", color: lists.first { $0.id == listID }?.color ?? .systemOrange)])
             return true
         }
-        guard access == .granted, let list = store.defaultCalendarForNewReminders() else { return false }
+        let chosen = listID.flatMap { store.calendar(withIdentifier: $0) }
+        guard access == .granted, let list = chosen ?? store.defaultCalendarForNewReminders() else { return false }
         let reminder = EKReminder(eventStore: store)
         reminder.title = parsed.title
         reminder.calendar = list

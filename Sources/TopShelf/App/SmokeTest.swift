@@ -175,6 +175,15 @@ final class SmokeTest {
                 ]))
                 layout.select(layout.pages.count - 1)
             }),
+            // Three Reminders widgets, each showing different lists: all, one, two.
+            ("sizes-lists", {
+                layout.pages.append(HomePage(name: "Lists", slots: [
+                    WidgetSlot(kind: .reminders, size: .medium),
+                    WidgetSlot(kind: .reminders, size: .medium, lists: ["list-work"]),
+                    WidgetSlot(kind: .reminders, size: .medium, lists: ["list-home", "list-errands"]),
+                ]))
+                layout.select(layout.pages.count - 1)
+            }),
             // Different widths never share a column, so each keeps its own.
             ("sizes-stack-mixed", {
                 layout.pages.append(HomePage(name: "Stack 2", slots: [
@@ -312,11 +321,16 @@ final class SmokeTest {
         let today = Calendar.current.startOfDay(for: Date())
         model.reminders.usesSampleData = true
         model.reminders.access = .granted
+        model.reminders.lists = [
+            ReminderList(id: "list-errands", title: "Errands", color: .systemGreen),
+            ReminderList(id: "list-home", title: "Home", color: .systemOrange),
+            ReminderList(id: "list-work", title: "Work", color: .systemBlue),
+        ]
         model.reminders.items = RemindersModel.sorted([
-            ReminderItem(id: "r1", title: "Send invoice", due: today.addingTimeInterval(-86_400), hasTime: false, list: "Work", color: .systemBlue),
-            ReminderItem(id: "r2", title: "Pick up packet", due: Date().addingTimeInterval(3 * 3600), hasTime: true, list: "Personal", color: .systemOrange),
-            ReminderItem(id: "r3", title: "Book hotel for race weekend", due: today.addingTimeInterval(3 * 86_400), hasTime: false, list: "Personal", color: .systemOrange),
-            ReminderItem(id: "r4", title: "Renew library card", due: nil, hasTime: false, list: "Personal", color: .systemGreen),
+            ReminderItem(id: "r1", title: "Send invoice", due: today.addingTimeInterval(-86_400), hasTime: false, list: "Work", listID: "list-work", color: .systemBlue),
+            ReminderItem(id: "r2", title: "Pick up packet", due: Date().addingTimeInterval(3 * 3600), hasTime: true, list: "Home", listID: "list-home", color: .systemOrange),
+            ReminderItem(id: "r3", title: "Book hotel for race weekend", due: today.addingTimeInterval(3 * 86_400), hasTime: false, list: "Home", listID: "list-home", color: .systemOrange),
+            ReminderItem(id: "r4", title: "Renew library card", due: nil, hasTime: false, list: "Errands", listID: "list-errands", color: .systemGreen),
         ])
         let parsed = RemindersModel.parse("call the vet tomorrow at 3pm")
         print("SMOKE reminder-parse title=\(parsed.title) due=\(parsed.due.map { "\($0)" } ?? "nil") hasTime=\(parsed.hasTime)")
