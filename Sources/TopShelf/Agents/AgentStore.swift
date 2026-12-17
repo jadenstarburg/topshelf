@@ -499,7 +499,12 @@ final class AgentStore: NSObject, ObservableObject {
 
             if let index = sessions.firstIndex(where: { $0.id == id }) {
                 if sessions[index].pid == nil { sessions[index].pid = entry["pid"] as? Int }
-                if sessions[index].name == nil { sessions[index].name = (entry["name"] as? String)?.nonEmpty }
+                // Follow renames: replies into Claude Desktop find the session by
+                // the name Claude shows.
+                if let name = (entry["name"] as? String)?.nonEmpty { sessions[index].name = name }
+                if sessions[index].bundleID == nil, let pid = sessions[index].pid, DesktopBridge.isDesktopProcess(pid) {
+                    sessions[index].bundleID = DesktopBridge.bundleID
+                }
                 // Hooks are the better source; only trust the listing when they are silent.
                 if sessions[index].lastHookAt == nil, sessions[index].status != status {
                     sessions[index].status = status
@@ -510,6 +515,7 @@ final class AgentStore: NSObject, ObservableObject {
                 var session = AgentSession(id: id, kind: .claude, sessionID: sessionID, cwd: (entry["cwd"] as? String) ?? "")
                 session.pid = entry["pid"] as? Int
                 session.name = (entry["name"] as? String)?.nonEmpty
+                if let pid = session.pid, DesktopBridge.isDesktopProcess(pid) { session.bundleID = DesktopBridge.bundleID }
                 session.status = status
                 session.activity = status.label
                 if let started = entry["startedAt"] as? Double { session.startedAt = Date(timeIntervalSince1970: started / 1000) }

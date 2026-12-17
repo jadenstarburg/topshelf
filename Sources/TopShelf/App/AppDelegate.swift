@@ -16,6 +16,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DesktopBridge.dump()
             exit(0)
         }
+        // `--test-desktop-reply <session name> <text>`: sends one reply the way
+        // the notch would, and writes the outcome to ~/.topshelf/reply-test.txt.
+        if let index = CommandLine.arguments.firstIndex(of: "--test-desktop-reply"), CommandLine.arguments.count > index + 2 {
+            var session = AgentSession(id: "test", kind: .claude, sessionID: "test", cwd: "")
+            session.name = CommandLine.arguments[index + 1]
+            session.bundleID = DesktopBridge.bundleID
+            DesktopBridge.send(CommandLine.arguments[index + 2], to: session, others: 1) { result in
+                let text: String
+                switch result {
+                case .sent: text = "sent"
+                case .clipboard(let note): text = "clipboard: " + note
+                case .failed(let note): text = "failed: " + note
+                }
+                try? text.write(to: Paths.supportDir.appendingPathComponent("reply-test.txt"), atomically: true, encoding: .utf8)
+                exit(0)
+            }
+            return
+        }
 
         // Two copies would fight over the hook socket.
         if let bundleID = Bundle.main.bundleIdentifier,

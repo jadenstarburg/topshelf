@@ -15,6 +15,14 @@ enum DesktopBridge {
 
     static var trusted: Bool { AXIsProcessTrusted() }
 
+    /// Claude Desktop runs Code tab sessions with its own copy of Claude Code,
+    /// kept inside ~/Library/Application Support/Claude.
+    static func isDesktopProcess(_ pid: Int) -> Bool {
+        var buffer = [CChar](repeating: 0, count: 4096)
+        guard proc_pidpath(Int32(pid), &buffer, UInt32(buffer.count)) > 0 else { return false }
+        return String(cString: buffer).contains("/Application Support/Claude/")
+    }
+
     /// Shows the system prompt that sends you to Privacy & Security > Accessibility.
     static func requestAccess() {
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
@@ -45,16 +53,18 @@ enum DesktopBridge {
         }
         app.activate()
         let pid = app.processIdentifier
-        let needles = [session.name, URL(fileURLWithPath: session.cwd).lastPathComponent]
-            .compactMap { $0?.trimmingCharacters(in: .whitespaces) }
-            .filter { $0.count >= 3 }
+        let name = session.name?.trimmingCharacters(in: .whitespaces).lowercased()
         // Reading Claude's window can take a moment; not on the main thread.
         DispatchQueue.global(qos: .userInitiated).async {
-            let found = findInput(pid: pid, needles: needles)
+            let found = findInput(pid: pid)
             DispatchQueue.main.async {
-                // With one Claude Code session in the app there's no doubt which
-                // one is showing. With several, the window must name this one.
-                guard let input = found.input, found.matched || others == 0 else {
+                // The page title is "<session name> - Claude Code" for the
+                // session on screen. It must be this one; if we don't know this
+                // session's name, it must at least be the Code tab and the only
+                // Desktop session TopShelf knows about.
+                let showing = found.showing?.lowercased()
+                let isThis = name.map { $0 == showing } ?? (found.codeTab && others == 0)
+                guard let input = found.input, isThis else {
                     copyAndShow(message, app: app, completion: completion,
                                 note: "Copied. Open \(session.title) in Claude and press ⌘V.")
                     return
@@ -117,8 +127,9 @@ enum DesktopBridge {
     }
 
     private static func restore(_ saved: [[NSPasteboard.PasteboardType: Data]], to pasteboard: NSPasteboard) {
-        guard !saved.isEmpty else { return }
+        // Nothing was copied before: don't leave the reply behind either.
         pasteboard.clearContents()
+        guard !saved.isEmpty else { return }
         pasteboard.writeObjects(saved.map { types in
             let item = NSPasteboardItem()
             for (type, data) in types { item.setData(data, forType: type) }
@@ -130,7 +141,10 @@ enum DesktopBridge {
 
     private struct Found {
         var input: AXUIElement?
-        var matched = false
+        /// Name of the session on screen, from the page title.
+        var showing: String?
+        /// The page is a Claude Code session (not Chat or Cowork).
+        var codeTab = false
     }
 
     private static func attribute(_ element: AXUIElement, _ name: String) -> AnyObject? {
@@ -156,17 +170,14 @@ enum DesktopBridge {
     }
 
     /// Walks Claude's front window: the lowest editable text area on screen is
-    /// the message box, and `matched` says whether the window names the session.
-    private static func findInput(pid: pid_t, needles: [String]) -> Found {
+    /// the message box, and the web page's title names the session on screen
+    /// ("TopShelf - Claude Code"). The sidebar lists every session, so text
+    /// elsewhere in the window says nothing about which one is open.
+    private static func findInput(pid: pid_t) -> Found {
         let app = AXUIElementCreateApplication(pid)
         guard let window = window(of: app) else { return Found() }
         var found = Found()
-        let lowered = needles.map { $0.lowercased() }
-        func names(_ text: String?) -> Bool {
-            guard let text = text?.lowercased(), !text.isEmpty else { return false }
-            return lowered.contains { text.contains($0) }
-        }
-        found.matched = names(string(window, kAXTitleAttribute))
+        let suffix = " - Claude Code"
 
         var lowestY = -CGFloat.greatestFiniteMagnitude
         var queue = [window]
@@ -186,8 +197,9 @@ enum DesktopBridge {
                 }
                 continue // its children are just its text
             }
-            if !found.matched, role == kAXStaticTextRole as String || role == kAXHeadingRole as String {
-                found.matched = names(string(element, kAXValueAttribute)) || names(string(element, kAXTitleAttribute))
+            if !found.codeTab, role == "AXWebArea", let title = string(element, kAXTitleAttribute), title.hasSuffix(suffix) {
+                found.codeTab = true
+                found.showing = String(title.dropLast(suffix.count)).trimmingCharacters(in: .whitespaces)
             }
             if let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement] {
                 queue.append(contentsOf: children)
