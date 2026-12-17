@@ -27,7 +27,8 @@ final class SmokeTest {
         model.agents.onAttention = nil
         loadSampleData()
         // A quarter of a 13-inch MacBook Air screen (956 pt tall), whatever CI's display is.
-        controller.openHeightOverride = 239
+        // TOPSHELF_SMOKE_HEIGHT tries another Max height (for example 336).
+        controller.openHeightOverride = ProcessInfo.processInfo.environment["TOPSHELF_SMOKE_HEIGHT"].flatMap { Double($0) }.map { CGFloat($0) } ?? 239
         controller.reposition()
 
         // CI sends real hook events through the helper during the first few seconds.

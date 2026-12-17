@@ -17,6 +17,8 @@ struct AgendaWidget: View {
     @State private var adding = false
     @State private var draft = ""
     @FocusState private var focused: Bool
+    @Environment(\.widgetHeight) private var height
+    @Environment(\.widgetWidth) private var width
 
     private let cal = Calendar.current
 
@@ -37,7 +39,9 @@ struct AgendaWidget: View {
             } else if size == .wide {
                 HStack(alignment: .top, spacing: 12) {
                     MonthGrid(month: $month, selected: $selected, busyDays: busyDays, onAdd: startAdding)
-                        .frame(width: 178)
+                        // Wider as the island gets taller, so the days stay round.
+                        // ...but the list beside it keeps at least 180 pt.
+                        .frame(width: max(178, min(MonthGrid.width(forHeight: height), width - 13 - 180)))
                     Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1)
                     agendaColumn
                 }
@@ -273,9 +277,33 @@ struct MonthGrid: View {
     let busyDays: Set<Date>
     let onAdd: () -> Void
 
+    @Environment(\.widgetHeight) private var height
+
     private let cal = Calendar.current
 
+    /// Height for the header and weekday letters above the weeks.
+    private static let chrome: CGFloat = 18 + 11 + 2 * 3
+
+    /// Each week's row fills its share of the widget's height (taller islands,
+    /// from Settings > Max height, get bigger days), never smaller than before.
+    private func rowHeight(weeks: Int) -> CGFloat {
+        let rows = max(1, CGFloat(weeks))
+        return max(18, ((height - MonthGrid.chrome - (rows - 1)) / rows).rounded(.down))
+    }
+
+    /// The day circle: as tall as the row allows, up to a comfortable size.
+    private func diameter(weeks: Int) -> CGFloat { min(rowHeight(weeks: weeks), 30) }
+
+    /// Column width for a given widget height: about 1.4 circles per day.
+    static func width(forHeight height: CGFloat) -> CGFloat {
+        let row = max(18, ((height - chrome - 5) / 6).rounded(.down))
+        return min(300, max(178, min(row, 30) * 7 * 1.4))
+    }
+
     var body: some View {
+        let weeks = weeksShown
+        let row = rowHeight(weeks: weeks)
+        let circle = diameter(weeks: weeks)
         VStack(spacing: 3) {
             HStack(spacing: 4) {
                 Text(month.formatted(.dateTime.month(.wide)).uppercased())
@@ -298,14 +326,15 @@ struct MonthGrid: View {
             }
             let start = MonthGrid.gridStart(for: month)
             VStack(spacing: 1) {
-                ForEach(0..<weeksShown, id: \.self) { week in
+                ForEach(0..<weeks, id: \.self) { week in
                     HStack(spacing: 0) {
                         ForEach(0..<7, id: \.self) { weekday in
                             if let day = cal.date(byAdding: .day, value: week * 7 + weekday, to: start) {
-                                dayCell(day)
+                                dayCell(day, circle: circle)
                             }
                         }
                     }
+                    .frame(height: row)
                 }
             }
         }
@@ -314,7 +343,7 @@ struct MonthGrid: View {
         // page Home, so months move with the arrows only.
     }
 
-    private func dayCell(_ day: Date) -> some View {
+    private func dayCell(_ day: Date, circle: CGFloat) -> some View {
         let inMonth = cal.isDate(day, equalTo: month, toGranularity: .month)
         let isToday = cal.isDateInToday(day)
         let isSelected = cal.isDate(day, inSameDayAs: selected)
@@ -329,13 +358,13 @@ struct MonthGrid: View {
                     Circle().fill(Color.white.opacity(0.16))
                 }
                 Text("\(cal.component(.day, from: day))")
-                    .font(.system(size: 9.5, weight: isToday || isSelected ? .bold : .medium).monospacedDigit())
+                    .font(.system(size: max(9.5, circle * 0.5), weight: isToday || isSelected ? .bold : .medium).monospacedDigit())
                     .foregroundStyle(isToday ? Color.white : (inMonth ? Color.white.opacity(0.85) : Theme.tertiary.opacity(0.7)))
             }
-            .frame(width: 18, height: 18)
+            .frame(width: circle, height: circle)
             .overlay(alignment: .bottom) {
                 if busyDays.contains(cal.startOfDay(for: day)), !isToday {
-                    Circle().fill(Theme.secondary).frame(width: 2.5, height: 2.5).offset(y: 2)
+                    Circle().fill(Theme.secondary).frame(width: 2.5, height: 2.5).offset(y: circle > 22 ? -1 : 2)
                 }
             }
             .frame(maxWidth: .infinity)
