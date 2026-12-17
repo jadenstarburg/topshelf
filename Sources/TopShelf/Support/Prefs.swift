@@ -58,6 +58,9 @@ final class Prefs: ObservableObject {
     /// Settings reopens where you left it.
     @Published var settingsCategory: String { didSet { defaults.set(settingsCategory, forKey: "settingsCategory") } }
     /// Two-finger swipes on the notch: down opens, up closes, sideways dismisses a peek.
+    /// The tab the island opens on (a NotchTab raw value). Reaching for a toast
+    /// still goes to what the toast was about.
+    @Published var openTab: String { didSet { defaults.set(openTab, forKey: "openTab") } }
     @Published var trackpadGestures: Bool { didSet { defaults.set(trackpadGestures, forKey: "trackpadGestures") } }
     /// Keep the last 20 things you copied (in memory only) for the Clipboard widget.
     @Published var clipboardHistory: Bool { didSet { defaults.set(clipboardHistory, forKey: "clipboardHistory") } }
@@ -119,6 +122,7 @@ final class Prefs: ObservableObject {
             "shelfExpiryHours": 24,
             "clipboardHistory": true,
             "trackpadGestures": true,
+            "openTab": "home",
             // No default place: each person types their own city in Settings.
             "weatherCity": "",
             "weatherLatitude": 0.0,
@@ -153,6 +157,7 @@ final class Prefs: ObservableObject {
         shelfExpiryHours = store.integer(forKey: "shelfExpiryHours")
         clipboardHistory = store.bool(forKey: "clipboardHistory")
         trackpadGestures = store.bool(forKey: "trackpadGestures")
+        openTab = store.string(forKey: "openTab") ?? "home"
         mutedApps = store.stringArray(forKey: "mutedApps") ?? []
         weatherCity = store.string(forKey: "weatherCity") ?? ""
         weatherLatitude = store.double(forKey: "weatherLatitude")

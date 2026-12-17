@@ -443,8 +443,9 @@ final class AppModel {
         } else if Prefs.shared.agentAlerts, agents.attentionCount > 0 {
             notch.tab = .agents
         } else if Date().timeIntervalSince(lastClosed) > 4 {
-            // A quick out-and-back keeps your place; otherwise start at Home.
-            notch.tab = .home
+            // A quick out-and-back keeps your place; otherwise start on the tab
+            // chosen in Settings > General > "Opens to" (Home unless changed).
+            notch.tab = NotchTab(rawValue: Prefs.shared.openTab) ?? .home
         }
     }
 }

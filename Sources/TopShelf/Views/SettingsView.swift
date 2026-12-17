@@ -200,6 +200,19 @@ struct SettingsView: View {
                     }
                     .help("How long the pointer rests on the notch before it opens. Sweeping past on the way to the menu bar never opens it, unless this is Instant.")
                     HStack {
+                        label("Opens to")
+                        Picker("", selection: $prefs.openTab) {
+                            ForEach(NotchTab.allCases.filter { $0 != .settings }, id: \.self) { tab in
+                                Text(tab.label).tag(tab.rawValue)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .controlSize(.small)
+                        .frame(width: 130)
+                    }
+                    .help("The tab you land on each time the island opens. Coming straight back within a few seconds keeps your place, and reaching for a toast opens what it was about.")
+                    HStack {
                         label("Close after")
                         Picker("", selection: $prefs.closeDelay) {
                             Text("Right away").tag(0.12)
