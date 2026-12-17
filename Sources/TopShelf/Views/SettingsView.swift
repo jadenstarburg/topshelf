@@ -148,6 +148,24 @@ struct SettingsView: View {
                                 .foregroundStyle(Theme.tertiary)
                         }
                         .help("How long the pointer rests on the notch before it opens. Sweeping past on the way to the menu bar never opens it, unless this is Instant.")
+                        HStack {
+                            label("Close after")
+                            Picker("", selection: $prefs.closeDelay) {
+                                Text("Right away").tag(0.12)
+                                Text("Half a second").tag(0.5)
+                                Text("1 second").tag(1.0)
+                                Text("2 seconds").tag(2.0)
+                                Text("5 seconds").tag(5.0)
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .controlSize(.small)
+                            .frame(width: 130)
+                            .disabled(prefs.stayOpen)
+                        }
+                        .help("How long the island waits after the pointer leaves it before closing")
+                        toggle("Stay open until I close it", $prefs.stayOpen)
+                            .help("The island stays open when the pointer leaves. Close it with the X in the tab bar or a swipe up on its top edge.")
                         HStack(spacing: 6) {
                             label("Music source")
                             Text(nowPlaying.source == "system" ? "Everything (system-wide)" : "Spotify and Music only")

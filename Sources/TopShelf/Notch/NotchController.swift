@@ -217,6 +217,11 @@ final class NotchController: NSObject {
             monitors.append(scroll)
         }
 
+        // A dropdown (a size menu, a picker in Settings) draws outside the island;
+        // keep the island open while it's up, wherever the pointer goes.
+        NotificationCenter.default.addObserver(self, selector: #selector(menuBegan), name: NSMenu.didBeginTrackingNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(menuEnded), name: NSMenu.didEndTrackingNotification, object: nil)
+
         // Safety net: re-evaluate a few times a second in case an event was missed
         // or a lock was released while the pointer sat still.
         let timer = Timer(timeInterval: 0.35, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
@@ -231,6 +236,18 @@ final class NotchController: NSObject {
     }
 
     // MARK: - Geometry
+
+    @objc private func menuBegan(_ note: Notification) {
+        if state.isOpen { state.setLock("menu", true) }
+    }
+
+    @objc private func menuEnded(_ note: Notification) {
+        // A beat later, so picking an item outside the island doesn't close it
+        // before the pointer gets back.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            self?.state.setLock("menu", false)
+        }
+    }
 
     @objc private func screensChanged() {
         reposition()
@@ -492,10 +509,11 @@ final class NotchController: NSObject {
             self.close()
         }
         closeWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.05, Prefs.shared.closeDelay), execute: work)
     }
 
     private var shouldStayOpen: Bool {
+        if Prefs.shared.stayOpen { return true }
         if !state.locks.isEmpty { return true }
         if Date() < peekUntil { return true }
         return openRect.contains(NSEvent.mouseLocation)

@@ -20,6 +20,11 @@ final class Prefs: ObservableObject {
     /// Seconds the pointer must rest on the notch before it opens. Quick passes on the
     /// way to the menu bar are ignored (Notch/HoverIntent.swift); 0 = instant, no check.
     @Published var hoverDelay: Double { didSet { defaults.set(hoverDelay, forKey: "hoverDelay") } }
+    /// Seconds the open island waits after the pointer leaves before closing.
+    @Published var closeDelay: Double { didSet { defaults.set(closeDelay, forKey: "closeDelay") } }
+    /// Keep the open island open until you close it (the X in the tab bar, or
+    /// a swipe up), however far the pointer wanders.
+    @Published var stayOpen: Bool { didSet { defaults.set(stayOpen, forKey: "stayOpen") } }
     @Published var hapticOnOpen: Bool { didSet { defaults.set(hapticOnOpen, forKey: "hapticOnOpen") } }
     /// Hold permission prompts so they can be answered from the notch.
     @Published var approveFromNotch: Bool { didSet { defaults.set(approveFromNotch, forKey: "approveFromNotch") } }
@@ -76,6 +81,8 @@ final class Prefs: ObservableObject {
         let store = UserDefaults.standard
         store.register(defaults: [
             "hoverDelay": 0.08,
+            "closeDelay": 0.12,
+            "stayOpen": false,
             "hapticOnOpen": true,
             "approveFromNotch": true,
             "permissionHoldSeconds": 300.0,
@@ -102,6 +109,8 @@ final class Prefs: ObservableObject {
             "weatherCelsius": false,
         ])
         hoverDelay = store.double(forKey: "hoverDelay")
+        closeDelay = store.double(forKey: "closeDelay")
+        stayOpen = store.bool(forKey: "stayOpen")
         hapticOnOpen = store.bool(forKey: "hapticOnOpen")
         approveFromNotch = store.bool(forKey: "approveFromNotch")
         permissionHoldSeconds = store.double(forKey: "permissionHoldSeconds")

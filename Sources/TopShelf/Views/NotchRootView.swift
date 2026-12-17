@@ -254,7 +254,7 @@ struct NotchRootView: View {
 
             // The tabs float in their own glass pill under the open island.
             if open, !state.dragChooser {
-                FloatingTabBar(state: state, agents: agents, inbox: inbox, prefs: Prefs.shared)
+                FloatingTabBar(state: state, agents: agents, inbox: inbox, prefs: Prefs.shared, closeIsland: { model.controller?.close() })
                     .padding(.top, state.openSize.height + NotchMetrics.tabBarGap)
                     .transition(.asymmetric(
                         insertion: .opacity.combined(with: .offset(y: -8)).animation(.easeOut(duration: 0.22).delay(0.16)),
@@ -336,6 +336,7 @@ struct FloatingTabBar: View {
     @ObservedObject var agents: AgentStore
     @ObservedObject var inbox: InboxModel
     @ObservedObject var prefs: Prefs
+    var closeIsland: () -> Void = {}
 
     private var tabs: [NotchTab] {
         let chosen = Set(prefs.tabBarTabs)
@@ -358,6 +359,20 @@ struct FloatingTabBar: View {
                 }
                 .buttonStyle(.plain)
                 .help(tab.label)
+            }
+            // With Stay open on, the island only closes when you say so.
+            if prefs.stayOpen {
+                Button {
+                    closeIsland()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Theme.secondary)
+                        .frame(width: 34, height: NotchMetrics.tabBarHeight - 8)
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Close")
             }
         }
         .padding(4)
