@@ -12,12 +12,35 @@ enum Theme {
     /// Darkens the glass so white text stays readable over a bright wallpaper.
     /// Lower the opacity for a clearer, more see-through panel.
     static let glassTint = Color.black.opacity(0.32)
-    static let secondary = Color.white.opacity(0.6)
-    static let tertiary = Color.white.opacity(0.38)
+    /// The tint with System Settings > Accessibility > Display > Increase contrast on.
+    static let glassTintStrong = Color.black.opacity(0.55)
+    /// What replaces the glass with Reduce transparency on: a plain dark panel.
+    static let solidPanel = Color(white: 0.11)
+    /// Text one step and two steps quieter than white. These sit on glass over
+    /// whatever wallpaper is behind, so they are kept brighter than the system's
+    /// own greys; lower them for a softer look.
+    static let secondary = Color.white.opacity(0.68)
+    static let tertiary = Color.white.opacity(0.5)
     static let accent = Color(red: 0.36, green: 0.62, blue: 1.0)
     static let attention = Color.orange
     static let success = Color(red: 0.3, green: 0.85, blue: 0.5)
     static let danger = Color(red: 1.0, green: 0.42, blue: 0.4)
+}
+
+/// Text sizes. Use these names rather than bare numbers, so the whole island's
+/// text can be tuned from here. A few one-off big readouts (the weather
+/// temperature, artwork placeholders) and tiny icons still set their own size.
+enum TextSize {
+    /// Timestamps, badges, weekday letters. The smallest text anywhere: macOS
+    /// itself doesn't go below 10, and smaller is hard to read on glass.
+    static let caption: CGFloat = 10
+    /// Most text in the island.
+    static let label: CGFloat = 11
+    static let body: CGFloat = 12
+    static let headline: CGFloat = 13
+    static let title: CGFloat = 20
+    /// Large numbers: the timer, empty-state icons.
+    static let display: CGFloat = 24
 }
 
 struct IconButton: View {
@@ -68,9 +91,9 @@ struct PillButtonLabel: View {
     var body: some View {
         HStack(spacing: 4) {
             if let symbol, !trailing {
-                Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
+                Image(systemName: symbol).font(.system(size: TextSize.caption, weight: .semibold))
             }
-            Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1)
+            Text(title).font(.system(size: TextSize.label, weight: .medium)).lineLimit(1)
             if let symbol, trailing {
                 Image(systemName: symbol).font(.system(size: 8, weight: .bold))
             }
@@ -331,12 +354,23 @@ struct IslandBackground: View {
 }
 
 /// Liquid Glass on macOS 26 and later; a blurred, tinted panel on older systems.
+///
+/// Follows two Accessibility > Display settings: Reduce transparency swaps the
+/// glass for a plain dark panel, and Increase contrast darkens the tint so text
+/// stands out more.
 struct GlassLayer<S: Shape>: View {
     let shape: S
-    var tint: Color = Theme.glassTint
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var tint: Color {
+        contrast == .increased ? Theme.glassTintStrong : Theme.glassTint
+    }
 
     var body: some View {
-        if #available(macOS 26.0, *) {
+        if reduceTransparency {
+            shape.fill(Theme.solidPanel)
+        } else if #available(macOS 26.0, *) {
             Color.clear
                 .glassEffect(.regular.tint(tint), in: shape)
         } else {
@@ -368,7 +402,7 @@ struct FloatingTabBar: View {
                     state.tab = tab
                 } label: {
                     Image(systemName: tab.symbol)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: TextSize.headline, weight: .semibold))
                         .foregroundStyle(state.tab == tab ? Color.white : Theme.secondary)
                         .frame(width: 38, height: NotchMetrics.tabBarHeight - 8)
                         .background(state.tab == tab ? Color.white.opacity(0.16) : Color.clear, in: Capsule())
@@ -384,7 +418,7 @@ struct FloatingTabBar: View {
                     closeIsland()
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: TextSize.body, weight: .bold))
                         .foregroundStyle(Theme.secondary)
                         .frame(width: 34, height: NotchMetrics.tabBarHeight - 8)
                         .contentShape(Capsule())
@@ -456,33 +490,33 @@ struct CollapsedView: View {
         if let meeting {
             // Orange while it's coming up, green once you're in it.
             Image(systemName: "video.fill")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: TextSize.label, weight: .semibold))
                 .foregroundStyle(meeting.inProgress ? Theme.success : Theme.attention)
         } else if let call = inbox.activeCall {
             // A call you could take here (FaceTime hand-over, iPhone calls):
             // a quiet green icon instead of the alert popping again and again.
             let text = [call.title, call.subtitle, call.body].compactMap { $0 }.joined(separator: " ").lowercased()
             Image(systemName: text.contains("video") || text.contains("facetime") && !text.contains("audio") ? "video.fill" : "phone.fill")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: TextSize.label, weight: .semibold))
                 .foregroundStyle(Theme.success)
         } else if cameraInUse {
             Image(systemName: "video.fill")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: TextSize.label, weight: .semibold))
                 .foregroundStyle(Theme.success)
         } else if micInUse {
             // Orange, like the menu bar's microphone dot.
             Image(systemName: "mic.fill")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: TextSize.label, weight: .semibold))
                 .foregroundStyle(Theme.attention)
         } else if let track = nowPlaying.track, track.isPlaying {
             ArtworkView(image: nowPlaying.artwork, size: max(16, state.notchSize.height - 12), corner: 5)
         } else if showAgents, !agents.sessions.isEmpty {
             Image(systemName: "terminal.fill")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: TextSize.label, weight: .semibold))
                 .foregroundStyle(Theme.secondary)
         } else if timer.isActive {
             Image(systemName: "timer")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: TextSize.label, weight: .semibold))
                 .foregroundStyle(Theme.secondary)
         }
     }
@@ -493,7 +527,7 @@ struct CollapsedView: View {
         } else if let meeting {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Text(CollapsedView.countdown(to: meeting.target, now: context.date, ending: meeting.inProgress))
-                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .font(.system(size: TextSize.label, weight: .semibold).monospacedDigit())
                     .foregroundStyle(meeting.inProgress ? Theme.success : Theme.attention)
                     .lineLimit(1)
                     .fixedSize()
@@ -555,7 +589,7 @@ struct AgentBadge: View {
                 Image(systemName: "circle.fill").font(.system(size: 6)).foregroundStyle(Theme.tertiary)
             }
         }
-        .font(.system(size: 11, weight: .bold))
+        .font(.system(size: TextSize.label, weight: .bold))
     }
 }
 
@@ -613,7 +647,7 @@ struct ExpandedView: View {
                 HomePager(layout: layout)
             } else {
                 Text(state.tab.label)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: TextSize.body, weight: .semibold))
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
             }
@@ -657,7 +691,7 @@ struct DateBadge: View {
                 Text("W\(Calendar.current.component(.weekOfYear, from: date))")
                     .foregroundStyle(Theme.danger.opacity(0.7))
             }
-            .font(.system(size: 13, weight: .bold))
+            .font(.system(size: TextSize.headline, weight: .bold))
             .lineLimit(1)
         }
     }

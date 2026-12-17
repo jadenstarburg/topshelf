@@ -23,7 +23,7 @@ struct PeekStripView: View {
                             .aspectRatio(contentMode: .fill)
                     } else {
                         Image(systemName: toast.symbol ?? "sparkles")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: TextSize.body, weight: .semibold))
                             .foregroundStyle(toast.tint.map { Color(nsColor: $0) } ?? Theme.accent)
                     }
                 }
@@ -32,19 +32,19 @@ struct PeekStripView: View {
                 if let level = toast.level {
                     LevelBar(level: level)
                     Text("\(Int((level * 100).rounded()))%")
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .font(.system(size: TextSize.label, weight: .medium).monospacedDigit())
                         .foregroundStyle(Theme.secondary)
                         .frame(width: 34, alignment: .trailing)
                 } else {
                     // The title wins the space; the detail truncates first.
                     Text(toast.title)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: TextSize.body, weight: .semibold))
                         .lineLimit(1)
                         .layoutPriority(1)
                     if let start = toast.countdown {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
                             Text(PeekStripView.countdown(to: start, now: context.date))
-                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                .font(.system(size: TextSize.body, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(Theme.attention)
                                 .lineLimit(1)
                                 .fixedSize()
@@ -52,7 +52,7 @@ struct PeekStripView: View {
                     }
                     if !toast.body.isEmpty {
                         Text(toast.body)
-                            .font(.system(size: 12))
+                            .font(.system(size: TextSize.body))
                             .foregroundStyle(Theme.secondary)
                             .lineLimit(1)
                     }

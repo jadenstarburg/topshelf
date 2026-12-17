@@ -226,7 +226,10 @@ enum MessagesDatabase {
             cursor += width
         }
         cursor += 1
-        guard length > 0, cursor + length <= bytes.count else { return nil }
+        // Compared this way round on purpose: a damaged message can claim a length
+        // near the largest number there is, and adding that to `cursor` would
+        // crash the app rather than just fail the check.
+        guard length > 0, length <= bytes.count - cursor else { return nil }
         return String(decoding: bytes[cursor..<(cursor + length)], as: UTF8.self)
     }
 

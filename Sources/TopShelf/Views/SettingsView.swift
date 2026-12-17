@@ -27,7 +27,7 @@ struct SettingsView: View {
                         hookRow(.codex, installed: $codexInstalled)
                         HStack(spacing: 6) {
                             Image(systemName: chatToolInstalled ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 11))
+                                .font(.system(size: TextSize.label))
                                 .foregroundStyle(chatToolInstalled ? Theme.success : Theme.tertiary)
                             label("Ask-in-notch tool for Claude chats")
                             Spacer(minLength: 4)
@@ -49,7 +49,7 @@ struct SettingsView: View {
                         .help("Lets Claude in Claude Desktop's Chat and Cowork ask you a question in the notch and get your typed answer back")
                         HStack(spacing: 6) {
                             Image(systemName: accessibilityAllowed ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 11))
+                                .font(.system(size: TextSize.label))
                                 .foregroundStyle(accessibilityAllowed ? Theme.success : Theme.tertiary)
                             label("Type replies into Claude Desktop")
                             Spacer(minLength: 4)
@@ -66,7 +66,7 @@ struct SettingsView: View {
                         }
                         if let hookNote {
                             Text(hookNote)
-                                .font(.system(size: 10))
+                                .font(.system(size: TextSize.caption))
                                 .foregroundStyle(Theme.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -96,7 +96,7 @@ struct SettingsView: View {
                     section("Inbox") {
                         HStack(spacing: 6) {
                             Image(systemName: inbox.access == .granted ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 11))
+                                .font(.system(size: TextSize.label))
                                 .foregroundStyle(inbox.access == .granted ? Theme.success : Theme.tertiary)
                             label(inboxStatus)
                         }
@@ -108,7 +108,7 @@ struct SettingsView: View {
                         }
                         if !prefs.mutedApps.isEmpty {
                             Text("Muted: " + prefs.mutedApps.map { AppDirectory.name(for: $0) }.joined(separator: ", "))
-                                .font(.system(size: 10))
+                                .font(.system(size: TextSize.caption))
                                 .foregroundStyle(Theme.tertiary)
                                 .lineLimit(2)
                         }
@@ -156,7 +156,7 @@ struct SettingsView: View {
                                 prefs.notchHeightAdjustment = max(-4, prefs.notchHeightAdjustment - 1)
                             }
                             Text(String(format: "%+.0f pt", prefs.notchHeightAdjustment))
-                                .font(.system(size: 10, weight: .medium).monospacedDigit())
+                                .font(.system(size: TextSize.caption, weight: .medium).monospacedDigit())
                                 .foregroundStyle(Theme.secondary)
                                 .frame(width: 34)
                             IconButton(symbol: "plus", size: 9, tint: Theme.secondary, help: "Taller") {
@@ -177,7 +177,7 @@ struct SettingsView: View {
                                 .controlSize(.mini)
                                 .frame(width: 90)
                             Text(prefs.hoverDelay < 0.02 ? "Instant" : String(format: "%.2fs", prefs.hoverDelay))
-                                .font(.system(size: 10).monospacedDigit())
+                                .font(.system(size: TextSize.caption).monospacedDigit())
                                 .foregroundStyle(Theme.tertiary)
                         }
                         .help("How long the pointer rests on the notch before it opens. Sweeping past on the way to the menu bar never opens it, unless this is Instant.")
@@ -204,7 +204,7 @@ struct SettingsView: View {
                         HStack(spacing: 6) {
                             label("Music source")
                             Text(nowPlaying.source == "system" ? "Everything (system-wide)" : "Spotify and Music only")
-                                .font(.system(size: 10))
+                                .font(.system(size: TextSize.caption))
                                 .foregroundStyle(Theme.tertiary)
                         }
                     }
@@ -212,7 +212,7 @@ struct SettingsView: View {
                         HStack(spacing: 6) {
                             TextField(prefs.weatherCity.isEmpty ? "City" : prefs.weatherCity, text: $cityDraft)
                                 .textFieldStyle(.plain)
-                                .font(.system(size: 11))
+                                .font(.system(size: TextSize.label))
                                 .padding(.horizontal, 8)
                                 .frame(height: 22)
                                 .background(Theme.card, in: Capsule())
@@ -220,7 +220,7 @@ struct SettingsView: View {
                             PillButton(title: "Set", action: setCity)
                         }
                         Text(cityNote ?? (prefs.weatherCity.isEmpty ? "Type your city, e.g. \"Austin, TX\"." : "Showing \(prefs.weatherCity). Type a city, e.g. \"Austin, TX\"."))
-                            .font(.system(size: 10))
+                            .font(.system(size: TextSize.caption))
                             .foregroundStyle(Theme.tertiary)
                             .lineLimit(2)
                         toggle("Celsius", $prefs.weatherCelsius)
@@ -230,7 +230,7 @@ struct SettingsView: View {
                             toggle(tab.label, tabBinding(tab))
                         }
                         Text("Settings always stays, so you can find your way back here.")
-                            .font(.system(size: 10))
+                            .font(.system(size: TextSize.caption))
                             .foregroundStyle(Theme.tertiary)
                     }
                     section("Home") {
@@ -264,7 +264,7 @@ struct SettingsView: View {
                             Toggle(isOn: visibility(of: source.id)) {
                                 HStack(spacing: 5) {
                                     Circle().fill(Color(nsColor: source.color)).frame(width: 7, height: 7)
-                                    Text(source.title).font(.system(size: 11)).lineLimit(1)
+                                    Text(source.title).font(.system(size: TextSize.label)).lineLimit(1)
                                 }
                             }
                             .toggleStyle(.checkbox)
@@ -301,14 +301,14 @@ struct SettingsView: View {
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title.uppercased())
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: TextSize.caption, weight: .bold))
                 .foregroundStyle(Theme.tertiary)
             content()
         }
     }
 
     private func label(_ text: String) -> some View {
-        Text(text).font(.system(size: 11)).foregroundStyle(Color.white.opacity(0.85))
+        Text(text).font(.system(size: TextSize.label)).foregroundStyle(Color.white.opacity(0.85))
     }
 
     /// On/off for one tab in the floating bar, keeping the bar's order.
@@ -342,7 +342,7 @@ struct SettingsView: View {
     private func hookRow(_ target: HookInstaller.Target, installed: Binding<Bool>) -> some View {
         HStack(spacing: 6) {
             Image(systemName: installed.wrappedValue ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 11))
+                .font(.system(size: TextSize.label))
                 .foregroundStyle(installed.wrappedValue ? Theme.success : Theme.tertiary)
             label("\(target.displayName) hooks")
             Spacer(minLength: 4)

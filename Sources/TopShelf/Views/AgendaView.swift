@@ -27,10 +27,10 @@ struct AgendaWidget: View {
             if calendar.access == .denied && reminders.access == .denied {
                 VStack(spacing: 6) {
                     Image(systemName: "calendar.badge.exclamationmark")
-                        .font(.system(size: 20, weight: .medium))
+                        .font(.system(size: TextSize.title, weight: .medium))
                         .foregroundStyle(Theme.tertiary)
                     Text("Allow Calendars and Reminders in Privacy settings")
-                        .font(.system(size: 11))
+                        .font(.system(size: TextSize.label))
                         .foregroundStyle(Theme.secondary)
                         .multilineTextAlignment(.center)
                     PillButton(title: "Privacy Settings…", action: calendar.openPrivacySettings)
@@ -67,7 +67,7 @@ struct AgendaWidget: View {
                 HStack {
                     if size != .wide {
                         Text(selected.formatted(.dateTime.month(.wide)).uppercased())
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: TextSize.label, weight: .bold))
                             .foregroundStyle(Theme.danger)
                         Spacer()
                         IconButton(symbol: "plus", size: 11, help: "Add a reminder", action: startAdding)
@@ -76,7 +76,7 @@ struct AgendaWidget: View {
                 if adding {
                     TextField("Add a reminder: \"call vet tomorrow 3pm\"", text: $draft)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 11))
+                        .font(.system(size: TextSize.label))
                         .focused($focused)
                         .onSubmit(add)
                         .onExitCommand { adding = false; draft = "" }
@@ -88,7 +88,7 @@ struct AgendaWidget: View {
             let days = agendaDays
             if days.isEmpty {
                 Text("Nothing in the next week")
-                    .font(.system(size: 11))
+                    .font(.system(size: TextSize.label))
                     .foregroundStyle(Theme.tertiary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -96,7 +96,7 @@ struct AgendaWidget: View {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(days, id: \.day) { entry in
                             Text(dayTitle(entry.day))
-                                .font(.system(size: 9, weight: .semibold))
+                                .font(.system(size: TextSize.caption, weight: .semibold))
                                 .foregroundStyle(Theme.tertiary)
                                 .padding(.top, entry.day == days.first?.day ? 0 : 4)
                             ForEach(entry.rows) { row in
@@ -120,10 +120,10 @@ struct AgendaWidget: View {
             Capsule().fill(color).frame(width: 3)
             VStack(alignment: .leading, spacing: 1) {
                 Text(event.title)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: TextSize.label, weight: .semibold))
                     .lineLimit(1)
                 Text(event.isAllDay ? "All day" : "\(event.start.formatted(date: .omitted, time: .shortened))")
-                    .font(.system(size: 9))
+                    .font(.system(size: TextSize.caption))
                     .foregroundStyle(color.opacity(0.9))
             }
             Spacer(minLength: 0)
@@ -140,22 +140,22 @@ struct AgendaWidget: View {
                 reminders.complete(item)
             } label: {
                 Image(systemName: "circle")
-                    .font(.system(size: 12))
+                    .font(.system(size: TextSize.body))
                     .foregroundStyle(Color(nsColor: item.color))
             }
             .buttonStyle(IslandButtonStyle(hover: .circle, outset: 3))
             .help("Mark as done")
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: TextSize.label, weight: .medium))
                     .lineLimit(1)
                 if let due = item.due, item.hasTime {
                     Text(due.formatted(date: .omitted, time: .shortened))
-                        .font(.system(size: 9))
+                        .font(.system(size: TextSize.caption))
                         .foregroundStyle(item.isOverdue(at: Date()) ? Theme.danger : Theme.tertiary)
                 } else if item.isOverdue(at: Date()) {
                     Text("Overdue")
-                        .font(.system(size: 9))
+                        .font(.system(size: TextSize.caption))
                         .foregroundStyle(Theme.danger)
                 }
             }
@@ -307,7 +307,7 @@ struct MonthGrid: View {
         VStack(spacing: 3) {
             HStack(spacing: 4) {
                 Text(month.formatted(.dateTime.month(.wide)).uppercased())
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: TextSize.label, weight: .bold))
                     .foregroundStyle(Theme.danger)
                     .lineLimit(1)
                 IconButton(symbol: "plus.circle.fill", size: 12, help: "Add a reminder", action: onAdd)
@@ -319,7 +319,7 @@ struct MonthGrid: View {
             HStack(spacing: 0) {
                 ForEach(Array(weekdayLetters.enumerated()), id: \.offset) { _, letter in
                     Text(letter)
-                        .font(.system(size: 8, weight: .semibold))
+                        .font(.system(size: TextSize.caption, weight: .semibold))
                         .foregroundStyle(Theme.tertiary)
                         .frame(maxWidth: .infinity)
                 }

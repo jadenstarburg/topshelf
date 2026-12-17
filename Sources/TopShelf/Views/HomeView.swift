@@ -67,10 +67,10 @@ struct HomeView: View {
     private var emptyPage: some View {
         VStack(spacing: 8) {
             Image(systemName: "square.grid.2x2")
-                .font(.system(size: 24, weight: .medium))
+                .font(.system(size: TextSize.display, weight: .medium))
                 .foregroundStyle(Theme.tertiary)
             Text("This page is empty")
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: TextSize.body, weight: .medium))
                 .foregroundStyle(Theme.secondary)
             if !layout.editing {
                 PillButton(title: "Add widgets", symbol: "plus") { layout.editing = true }
@@ -156,7 +156,7 @@ struct WidgetHost: View {
     private var editOverlay: some View {
         VStack(spacing: 6) {
             Label(slot.kind.title, systemImage: slot.kind.symbol)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: TextSize.label, weight: .semibold))
                 .lineLimit(1)
             HStack(spacing: 2) {
                 IconButton(symbol: "chevron.left", size: 11, help: "Move left") { layout.move(slot.id, by: -1) }
@@ -206,7 +206,7 @@ struct EditBar: View {
                 }
             } label: {
                 Label("Add widget", systemImage: "plus")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: TextSize.label, weight: .medium))
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
@@ -218,7 +218,7 @@ struct EditBar: View {
                 set: { layout.renameCurrentPage($0) }
             ))
             .textFieldStyle(.plain)
-            .font(.system(size: 11))
+            .font(.system(size: TextSize.label))
             .padding(.horizontal, 8)
             .frame(width: 110, height: 22)
             .background(Theme.card, in: Capsule())
@@ -297,7 +297,7 @@ struct HomePager: View {
             layout.select(index)
         } label: {
             Text(page.name.isEmpty ? "Page \(index + 1)" : page.name)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: TextSize.caption, weight: .semibold))
                 .lineLimit(1)
                 .foregroundStyle(selected ? Color.white : Theme.tertiary)
                 .padding(.horizontal, 8)
@@ -345,10 +345,10 @@ struct NowPlayingView: View {
                     .font(.system(size: 26, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
                 Text("Nothing playing")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: TextSize.body, weight: .medium))
                     .foregroundStyle(Theme.secondary)
                 Text("Start music or a video in any app")
-                    .font(.system(size: 11))
+                    .font(.system(size: TextSize.label))
                     .foregroundStyle(Theme.tertiary)
                     .multilineTextAlignment(.center)
             }
@@ -387,10 +387,10 @@ struct NowPlayingView: View {
             .shadow(color: (tint ?? .clear).opacity(track.isPlaying ? 0.5 : 0.2), radius: 10)
             VStack(alignment: .leading, spacing: 0) {
                 Text(track.title)
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: TextSize.headline, weight: .bold))
                     .lineLimit(1)
                 Text(track.artist.isEmpty ? " " : track.artist)
-                    .font(.system(size: 11))
+                    .font(.system(size: TextSize.label))
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
             }
@@ -502,14 +502,14 @@ struct NowPlayingView: View {
                         } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: output.symbol)
-                                    .font(.system(size: 12, weight: .medium))
+                                    .font(.system(size: TextSize.body, weight: .medium))
                                     .frame(width: 18)
                                 Text(output.name)
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .font(.system(size: TextSize.body, weight: .semibold))
                                     .lineLimit(1)
                                 Spacer(minLength: 4)
                                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 13))
+                                    .font(.system(size: TextSize.headline))
                                     .foregroundStyle(selected ? Color.white : Theme.tertiary)
                             }
                             .padding(.horizontal, 9)
@@ -525,7 +525,7 @@ struct NowPlayingView: View {
                 choosingOutput = false
             } label: {
                 Text("Done")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: TextSize.label, weight: .semibold))
                     .foregroundStyle(Theme.secondary)
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
@@ -586,7 +586,7 @@ struct PlaybackBar: View {
                         .frame(minWidth: 34, alignment: .trailing)
                 }
             }
-            .font(.system(size: 11, weight: .medium).monospacedDigit())
+            .font(.system(size: TextSize.label, weight: .medium).monospacedDigit())
             .foregroundStyle(Theme.secondary)
         }
     }
@@ -633,10 +633,10 @@ struct CalendarView: View {
     private func prompt(text: String, button: String, action: @escaping () -> Void) -> some View {
         VStack(spacing: 8) {
             Image(systemName: "calendar")
-                .font(.system(size: 24, weight: .medium))
+                .font(.system(size: TextSize.display, weight: .medium))
                 .foregroundStyle(Theme.tertiary)
             Text(text)
-                .font(.system(size: 12))
+                .font(.system(size: TextSize.body))
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)
             PillButton(title: button, action: action)
@@ -658,12 +658,12 @@ struct CalendarView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(today.isEmpty && !later.isEmpty ? "Tomorrow" : "Today")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: TextSize.label, weight: .semibold))
                     .foregroundStyle(Theme.secondary)
                 Spacer()
                 if let first = allDay.first {
                     Text(allDay.count > 1 ? "\(first.title) +\(allDay.count - 1)" : first.title)
-                        .font(.system(size: 10))
+                        .font(.system(size: TextSize.caption))
                         .foregroundStyle(Theme.tertiary)
                         .lineLimit(1)
                 }
@@ -674,7 +674,7 @@ struct CalendarView: View {
                         .font(.system(size: 22, weight: .medium))
                         .foregroundStyle(Theme.tertiary)
                     Text("Nothing else on the calendar")
-                        .font(.system(size: 12))
+                        .font(.system(size: TextSize.body))
                         .foregroundStyle(Theme.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -743,7 +743,7 @@ struct EventRow: View {
                         .help("Join")
                     }
                 }
-                .font(.system(size: 10, weight: .medium))
+                .font(.system(size: TextSize.caption, weight: .medium))
                 .lineLimit(1)
             }
             Spacer(minLength: narrow ? 0 : 4)
@@ -777,10 +777,10 @@ struct AgentStrip: View {
                         HStack(spacing: 5) {
                             StatusDot(status: session.status, unseen: session.unseen)
                             Text(session.title)
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: TextSize.label, weight: .semibold))
                                 .lineLimit(1)
                             Text(session.status.needsAttention ? session.status.label : session.activity.firstLine)
-                                .font(.system(size: 11))
+                                .font(.system(size: TextSize.label))
                                 .foregroundStyle(session.status.needsAttention ? Theme.attention : Theme.secondary)
                                 .lineLimit(1)
                                 .frame(maxWidth: 170, alignment: .leading)

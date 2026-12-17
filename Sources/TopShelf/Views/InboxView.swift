@@ -59,7 +59,7 @@ struct InboxView: View {
                     .font(.system(size: 22, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
                 Text(section == .inbox ? "No texts or email" : "No notifications")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: TextSize.body, weight: .medium))
                     .foregroundStyle(Theme.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -78,12 +78,12 @@ struct InboxRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
                     Text(item.title)
-                        .font(.system(size: 12, weight: item.unread ? .bold : .semibold))
+                        .font(.system(size: TextSize.body, weight: item.unread ? .bold : .semibold))
                         .lineLimit(1)
                     Spacer(minLength: 2)
                     if showsTime {
                         Text(InboxRow.shortTime(item.date))
-                            .font(.system(size: 9, weight: .medium))
+                            .font(.system(size: TextSize.caption, weight: .medium))
                             .foregroundStyle(Theme.tertiary)
                     }
                     if item.unread {
@@ -91,7 +91,7 @@ struct InboxRow: View {
                     }
                 }
                 Text(item.preview.isEmpty ? AppDirectory.name(for: item.appID) : item.preview)
-                    .font(.system(size: 10))
+                    .font(.system(size: TextSize.caption))
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
             }
@@ -140,7 +140,7 @@ struct ConversationDetail: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Text(item.title)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: TextSize.body, weight: .semibold))
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 PillButton(title: "Messages", symbol: "arrow.up.forward.app") {
@@ -191,11 +191,11 @@ struct ConversationDetail: View {
             VStack(alignment: .leading, spacing: 1) {
                 if conversation.isGroup, !message.isFromMe, let sender = message.sender {
                     Text(inbox.senderName(sender))
-                        .font(.system(size: 9, weight: .medium))
+                        .font(.system(size: TextSize.caption, weight: .medium))
                         .foregroundStyle(Theme.tertiary)
                 }
                 Text(message.text)
-                    .font(.system(size: 12))
+                    .font(.system(size: TextSize.body))
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -240,24 +240,24 @@ struct NotificationDetail: View {
             HStack(spacing: 7) {
                 AppIcon(bundleID: notification.appID, size: 20)
                 Text(appName)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: TextSize.label, weight: .semibold))
                     .foregroundStyle(Theme.secondary)
                 Text(notification.date.formatted(date: .omitted, time: .shortened))
-                    .font(.system(size: 10))
+                    .font(.system(size: TextSize.caption))
                     .foregroundStyle(Theme.tertiary)
                 Spacer(minLength: 4)
             }
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 3) {
                     if let title = notification.title {
-                        Text(title).font(.system(size: 13, weight: .semibold))
+                        Text(title).font(.system(size: TextSize.headline, weight: .semibold))
                     }
                     if let subtitle = notification.subtitle {
-                        Text(subtitle).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary)
+                        Text(subtitle).font(.system(size: TextSize.body, weight: .medium)).foregroundStyle(Theme.secondary)
                     }
                     if let body = notification.body {
                         Text(body)
-                            .font(.system(size: 12))
+                            .font(.system(size: TextSize.body))
                             .foregroundStyle(Color.white.opacity(0.88))
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
@@ -295,9 +295,9 @@ struct InboxSetup: View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 Label("Turn on the Inbox", systemImage: "bell.badge.fill")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: TextSize.headline, weight: .semibold))
                 Text("macOS keeps notifications and texts in files that only apps with Full Disk Access can read. Nothing leaves your Mac.")
-                    .font(.system(size: 11))
+                    .font(.system(size: TextSize.label))
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
@@ -322,11 +322,11 @@ struct InboxSetup: View {
     private func step(_ number: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 6) {
             Text(number)
-                .font(.system(size: 10, weight: .bold))
+                .font(.system(size: TextSize.caption, weight: .bold))
                 .frame(width: 16, height: 16)
                 .background(Theme.cardStrong, in: Circle())
             Text(text)
-                .font(.system(size: 10))
+                .font(.system(size: TextSize.caption))
                 .foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -356,10 +356,10 @@ struct ToastView: View {
                 .frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(toast.title)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: TextSize.body, weight: .semibold))
                         .lineLimit(1)
                     Text(toast.body)
-                        .font(.system(size: 11))
+                        .font(.system(size: TextSize.label))
                         .foregroundStyle(Theme.secondary)
                         .lineLimit(2)
                 }
@@ -382,7 +382,7 @@ struct InboxWidget: View {
         if inbox.access == .denied {
             VStack(spacing: 6) {
                 Image(systemName: "tray")
-                    .font(.system(size: 20, weight: .medium))
+                    .font(.system(size: TextSize.title, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
                 PillButton(title: "Set up Inbox") { state.tab = .inbox }
             }
@@ -390,10 +390,10 @@ struct InboxWidget: View {
         } else if items.isEmpty {
             VStack(spacing: 6) {
                 Image(systemName: "tray")
-                    .font(.system(size: 20, weight: .medium))
+                    .font(.system(size: TextSize.title, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
                 Text("No texts or email")
-                    .font(.system(size: 11))
+                    .font(.system(size: TextSize.label))
                     .foregroundStyle(Theme.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -428,14 +428,14 @@ struct DuetWidget: View {
                     Image(nsImage: icon).resizable().frame(width: 18, height: 18)
                 } else {
                     Image(systemName: "bubble.left.and.bubble.right.fill")
-                        .font(.system(size: 11))
+                        .font(.system(size: TextSize.label))
                         .foregroundStyle(Theme.secondary)
                 }
                 // Name and a labelled button when there's room; just the button when narrow.
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 6) {
                         Text("Claude Duet")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: TextSize.label, weight: .semibold))
                             .foregroundStyle(Theme.secondary)
                             .lineLimit(1)
                             .fixedSize()
@@ -454,7 +454,7 @@ struct DuetWidget: View {
                 Text(inbox.notificationsReadable || inbox.usesSampleData
                     ? "Duet's replies show up here when they arrive."
                     : "Turn on the Inbox to see Duet's replies here.")
-                    .font(.system(size: 11))
+                    .font(.system(size: TextSize.label))
                     .foregroundStyle(Theme.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
@@ -464,11 +464,11 @@ struct DuetWidget: View {
                         ForEach(replies.prefix(size == .short ? 1 : 4)) { reply in
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(reply.text.isEmpty ? reply.headline : reply.text)
-                                    .font(.system(size: 12))
+                                    .font(.system(size: TextSize.body))
                                     .lineLimit(size == .short ? 2 : 5)
                                     .fixedSize(horizontal: false, vertical: true)
                                 Text(InboxRow.shortTime(reply.date))
-                                    .font(.system(size: 9, weight: .medium))
+                                    .font(.system(size: TextSize.caption, weight: .medium))
                                     .foregroundStyle(Theme.tertiary)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)

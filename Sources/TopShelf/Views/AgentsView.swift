@@ -66,7 +66,7 @@ struct AgentsView: View {
                     selection = "add-cloud"
                 } label: {
                     Label("Add cloud session", systemImage: "plus")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: TextSize.label, weight: .medium))
                         .foregroundStyle(Theme.secondary)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 6)
@@ -86,16 +86,16 @@ struct AgentsView: View {
                 dot.frame(width: 10)
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 5) {
-                        Text(title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                        Text(title).font(.system(size: TextSize.body, weight: .semibold)).lineLimit(1)
                         Text(badge)
-                            .font(.system(size: 8, weight: .bold))
+                            .font(.system(size: TextSize.caption, weight: .bold))
                             .foregroundStyle(Theme.secondary)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1)
                             .background(Theme.card, in: Capsule())
                     }
                     Text(subtitle)
-                        .font(.system(size: 10))
+                        .font(.system(size: TextSize.caption))
                         .foregroundStyle(Theme.secondary)
                         .lineLimit(1)
                 }
@@ -130,13 +130,13 @@ private struct EmptyAgents: View {
     var body: some View {
         VStack(spacing: 8) {
             Image(systemName: "terminal")
-                .font(.system(size: 24, weight: .medium))
+                .font(.system(size: TextSize.display, weight: .medium))
                 .foregroundStyle(Theme.tertiary)
             Text("No agents running")
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: TextSize.body, weight: .medium))
                 .foregroundStyle(Theme.secondary)
             Text("Install the hooks in Settings, then start Claude Code or Codex in a terminal.")
-                .font(.system(size: 11))
+                .font(.system(size: TextSize.label))
                 .foregroundStyle(Theme.tertiary)
                 .multilineTextAlignment(.center)
         }
@@ -160,11 +160,11 @@ struct AgentDetail: View {
             HStack(spacing: 6) {
                 StatusDot(status: session.status, unseen: session.unseen)
                 Text(session.status.label)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: TextSize.label, weight: .semibold))
                     .foregroundStyle(session.status.needsAttention ? Theme.attention : Theme.secondary)
                 if let source = session.sourceLabel {
                     Text(source)
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: TextSize.caption, weight: .semibold))
                         .foregroundStyle(Theme.secondary)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -172,7 +172,7 @@ struct AgentDetail: View {
                         .fixedSize()
                 }
                 Text(session.cwd.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-                    .font(.system(size: 10))
+                    .font(.system(size: TextSize.caption))
                     .foregroundStyle(Theme.tertiary)
                     .lineLimit(1)
                     .truncationMode(.head)
@@ -204,18 +204,18 @@ struct AgentDetail: View {
                     }
                     if let prompt = session.lastPrompt {
                         Text("You: " + prompt.truncated(220))
-                            .font(.system(size: 11))
+                            .font(.system(size: TextSize.label))
                             .foregroundStyle(Theme.tertiary)
                             .lineLimit(2)
                     }
                     if session.status == .working {
                         Text(session.activity)
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(.system(size: TextSize.label, design: .monospaced))
                             .foregroundStyle(Theme.secondary)
                             .lineLimit(2)
                     } else if let message = session.lastMessage {
                         Text(message.truncated(1500))
-                            .font(.system(size: 12))
+                            .font(.system(size: TextSize.body))
                             .foregroundStyle(Color.white.opacity(0.88))
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
@@ -271,17 +271,17 @@ struct AgentDetail: View {
     private func permissionCard(_ pending: PendingPermission) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 5) {
-                Image(systemName: "hand.raised.fill").font(.system(size: 10)).foregroundStyle(Theme.attention)
+                Image(systemName: "hand.raised.fill").font(.system(size: TextSize.caption)).foregroundStyle(Theme.attention)
                 Text("Wants to use \(pending.toolName)")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: TextSize.label, weight: .semibold))
                 if session.pending.count > 1 {
                     Text("+\(session.pending.count - 1) more")
-                        .font(.system(size: 10))
+                        .font(.system(size: TextSize.caption))
                         .foregroundStyle(Theme.tertiary)
                 }
             }
             Text(pending.detail)
-                .font(.system(size: 11, design: .monospaced))
+                .font(.system(size: TextSize.label, design: .monospaced))
                 .foregroundStyle(Color.white.opacity(0.85))
                 .lineLimit(6)
                 .textSelection(.enabled)
@@ -314,7 +314,7 @@ struct AgentDetail: View {
 
     private func infoCard(_ text: String, tint: Color) -> some View {
         Text(text)
-            .font(.system(size: 11))
+            .font(.system(size: TextSize.label))
             .foregroundStyle(Color.white.opacity(0.9))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(9)
@@ -336,7 +336,7 @@ struct ReplyField: View {
             HStack(spacing: 6) {
                 TextField(placeholder, text: $text)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 12))
+                    .font(.system(size: TextSize.body))
                     .focused(focused)
                     .onSubmit(send)
                 if busy {
@@ -357,7 +357,7 @@ struct ReplyField: View {
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             if let note {
                 Text(note)
-                    .font(.system(size: 10))
+                    .font(.system(size: TextSize.caption))
                     .foregroundStyle(Theme.tertiary)
                     .lineLimit(1)
             }
@@ -379,8 +379,8 @@ struct CloudDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Image(systemName: "cloud.fill").font(.system(size: 11)).foregroundStyle(Theme.secondary)
-                Text(session.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                Image(systemName: "cloud.fill").font(.system(size: TextSize.label)).foregroundStyle(Theme.secondary)
+                Text(session.title).font(.system(size: TextSize.body, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 4)
                 PillButton(title: "Open", symbol: "arrow.up.forward.app") { cloud.open(session) }
                 IconButton(symbol: "trash", size: 10, tint: Theme.tertiary, help: "Remove from the notch") {
@@ -388,12 +388,12 @@ struct CloudDetail: View {
                 }
             }
             Text("Live status isn't available for cloud sessions (there's no public API for it). You can open the session or send it a message from here.")
-                .font(.system(size: 11))
+                .font(.system(size: TextSize.label))
                 .foregroundStyle(Theme.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
             if let last = session.lastNote {
                 Text(last)
-                    .font(.system(size: 11))
+                    .font(.system(size: TextSize.label))
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(3)
             }
@@ -446,9 +446,9 @@ struct AddCloudSession: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Pin a cloud session")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: TextSize.body, weight: .semibold))
             Text("Paste a claude.ai/code session link. It shows up in this list so you can open it or message it without leaving what you're doing.")
-                .font(.system(size: 11))
+                .font(.system(size: TextSize.label))
                 .foregroundStyle(Theme.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
             field("https://claude.ai/code/session_…", text: $link).focused($focused)
@@ -467,7 +467,7 @@ struct AddCloudSession: View {
                     link = NSPasteboard.general.string(forType: .string) ?? link
                 }
                 if let error {
-                    Text(error).font(.system(size: 10)).foregroundStyle(Theme.danger)
+                    Text(error).font(.system(size: TextSize.caption)).foregroundStyle(Theme.danger)
                 }
             }
             Spacer(minLength: 0)
@@ -479,7 +479,7 @@ struct AddCloudSession: View {
     private func field(_ placeholder: String, text: Binding<String>) -> some View {
         TextField(placeholder, text: text)
             .textFieldStyle(.plain)
-            .font(.system(size: 12))
+            .font(.system(size: TextSize.body))
             .padding(.horizontal, 10)
             .frame(height: 28)
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 9, style: .continuous))

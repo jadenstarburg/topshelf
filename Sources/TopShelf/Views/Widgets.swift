@@ -16,10 +16,10 @@ struct AgentsWidget: View {
         if agents.sessions.isEmpty {
             VStack(spacing: 6) {
                 Image(systemName: "terminal")
-                    .font(.system(size: 20, weight: .medium))
+                    .font(.system(size: TextSize.title, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
                 Text("No agents running")
-                    .font(.system(size: 11))
+                    .font(.system(size: TextSize.label))
                     .foregroundStyle(Theme.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -34,10 +34,10 @@ struct AgentsWidget: View {
                                 StatusDot(status: session.status, unseen: session.unseen)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(session.title)
-                                        .font(.system(size: 12, weight: .semibold))
+                                        .font(.system(size: TextSize.body, weight: .semibold))
                                         .lineLimit(1)
                                     Text(session.status.needsAttention ? session.status.label : session.activity.firstLine)
-                                        .font(.system(size: 10))
+                                        .font(.system(size: TextSize.caption))
                                         .foregroundStyle(session.status.needsAttention ? Theme.attention : Theme.secondary)
                                         .lineLimit(1)
                                 }
@@ -97,7 +97,7 @@ struct TimerWidget: View {
                 .minimumScaleFactor(0.6)
             if size == .short || height < 110 {
                 HStack(spacing: 10) {
-                    readout.font(.system(size: 24, weight: .semibold))
+                    readout.font(.system(size: TextSize.display, weight: .semibold))
                     Spacer(minLength: 0)
                     buttons
                 }
@@ -162,7 +162,7 @@ struct TimerWidget: View {
     private func startPill(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: TextSize.body, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 28)
@@ -195,7 +195,7 @@ struct MinuteRuler: View {
                 context.fill(tick, with: .color(.white.opacity(major ? 0.7 : 0.3)))
                 if major {
                     context.draw(
-                        Text("\(minute)").font(.system(size: 9, weight: .medium).monospacedDigit()).foregroundColor(Theme.tertiary),
+                        Text("\(minute)").font(.system(size: TextSize.caption, weight: .medium).monospacedDigit()).foregroundColor(Theme.tertiary),
                         at: CGPoint(x: x, y: 6)
                     )
                 }
@@ -254,7 +254,7 @@ struct WeatherWidget: View {
                         Text(degrees(now.temperature))
                             .font(.system(size: size == .short ? 22 : 28, weight: .semibold))
                         Text(WeatherModel.summary(code: now.code))
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.system(size: TextSize.label, weight: .medium))
                             .foregroundStyle(Theme.secondary)
                             .lineLimit(1)
                     }
@@ -263,7 +263,7 @@ struct WeatherWidget: View {
                 // The city is the first thing to go when a small widget is short on height.
                 if size != .short || height >= 62 {
                     Text(prefs.weatherCity)
-                        .font(.system(size: 10))
+                        .font(.system(size: TextSize.caption))
                         .foregroundStyle(Theme.tertiary)
                         .lineLimit(1)
                 }
@@ -279,7 +279,7 @@ struct WeatherWidget: View {
                         Label("\(Int(now.wind.rounded())) \(prefs.weatherCelsius ? "km/h" : "mph")", systemImage: "wind")
                     }
                 }
-                .font(.system(size: 10, weight: .medium))
+                .font(.system(size: TextSize.caption, weight: .medium))
                 .foregroundStyle(Theme.secondary)
                 .lineLimit(1)
 
@@ -288,7 +288,7 @@ struct WeatherWidget: View {
                         Label("Feels \(degrees(now.feelsLike))", systemImage: "figure.run")
                         Label("\(Int(now.wind.rounded())) \(prefs.weatherCelsius ? "km/h" : "mph")", systemImage: "wind")
                     }
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: TextSize.caption, weight: .medium))
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
                 }
@@ -305,10 +305,10 @@ struct WeatherWidget: View {
         } else {
             VStack(spacing: 6) {
                 Image(systemName: "cloud.sun")
-                    .font(.system(size: 20, weight: .medium))
+                    .font(.system(size: TextSize.title, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
                 Text(prefs.weatherCity.isEmpty ? "Type your city in Settings > Weather" : (weather.error ?? "Loading weather…"))
-                    .font(.system(size: 11))
+                    .font(.system(size: TextSize.label))
                     .foregroundStyle(Theme.secondary)
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
@@ -331,7 +331,7 @@ struct WeatherWidget: View {
                             .foregroundStyle(Theme.tertiary)
                         Image(systemName: WeatherModel.symbol(code: hour.code, isDay: true))
                             .symbolRenderingMode(.multicolor)
-                            .font(.system(size: 13))
+                            .font(.system(size: TextSize.headline))
                             .frame(height: 16)
                         Text(degrees(hour.temperature))
                         Text("\(hour.precipitation)%")
@@ -340,7 +340,7 @@ struct WeatherWidget: View {
                     .frame(maxWidth: .infinity)
                 }
             }
-            .font(.system(size: 10, weight: .medium))
+            .font(.system(size: TextSize.caption, weight: .medium))
         } else {
             VStack(spacing: 4) {
                 ForEach(now.hours.prefix(rows)) { hour in
@@ -350,7 +350,7 @@ struct WeatherWidget: View {
                             .frame(width: 38, alignment: .leading)
                         Image(systemName: WeatherModel.symbol(code: hour.code, isDay: true))
                             .symbolRenderingMode(.multicolor)
-                            .font(.system(size: 11))
+                            .font(.system(size: TextSize.label))
                             .frame(width: 16)
                         Text(degrees(hour.temperature))
                         Spacer(minLength: 0)
@@ -359,7 +359,7 @@ struct WeatherWidget: View {
                     }
                 }
             }
-            .font(.system(size: 10, weight: .medium))
+            .font(.system(size: TextSize.caption, weight: .medium))
         }
     }
 }
@@ -377,10 +377,10 @@ struct ShelfWidget: View {
             if shelf.items.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "tray.and.arrow.down")
-                        .font(.system(size: 20, weight: .medium))
+                        .font(.system(size: TextSize.title, weight: .medium))
                         .foregroundStyle(Theme.tertiary)
                     Text("Drop files here to hold them")
-                        .font(.system(size: 11))
+                        .font(.system(size: TextSize.label))
                         .foregroundStyle(Theme.secondary)
                         .multilineTextAlignment(.center)
                 }
@@ -399,7 +399,7 @@ struct ShelfWidget: View {
                         ViewThatFits(in: .horizontal) {
                             HStack {
                                 Text("Drag out to use · right-click for more")
-                                    .font(.system(size: 9))
+                                    .font(.system(size: TextSize.caption))
                                     .foregroundStyle(Theme.tertiary)
                                     .lineLimit(1)
                                     .fixedSize()
@@ -453,7 +453,7 @@ private struct ShelfCell: View {
                 .frame(width: 38, height: 38)
                 .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
             Text(item.name)
-                .font(.system(size: 9))
+                .font(.system(size: TextSize.caption))
                 .foregroundStyle(Theme.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -502,7 +502,7 @@ struct ShelfDropTarget: View {
             Text("Drop to add to Shelf")
                 .font(.system(size: 15, weight: .semibold))
             Text("Drag it back out whenever you need it")
-                .font(.system(size: 11))
+                .font(.system(size: TextSize.label))
                 .foregroundStyle(Theme.tertiary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -536,10 +536,10 @@ struct RemindersWidget: View {
     private func prompt(_ text: String, button: String, action: @escaping () -> Void) -> some View {
         VStack(spacing: 6) {
             Image(systemName: "checklist")
-                .font(.system(size: 20, weight: .medium))
+                .font(.system(size: TextSize.title, weight: .medium))
                 .foregroundStyle(Theme.tertiary)
             Text(text)
-                .font(.system(size: 11))
+                .font(.system(size: TextSize.label))
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)
             PillButton(title: button, action: action)
@@ -552,10 +552,10 @@ struct RemindersWidget: View {
             if reminders.items.isEmpty {
                 VStack(spacing: 5) {
                     Image(systemName: "checkmark.circle")
-                        .font(.system(size: 20, weight: .medium))
+                        .font(.system(size: TextSize.title, weight: .medium))
                         .foregroundStyle(Theme.tertiary)
                     Text("All done")
-                        .font(.system(size: 11))
+                        .font(.system(size: TextSize.label))
                         .foregroundStyle(Theme.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -573,7 +573,7 @@ struct RemindersWidget: View {
             if size != .short {
                 TextField("Add: \"call vet tomorrow 3pm\"", text: $draft)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 11))
+                    .font(.system(size: TextSize.label))
                     .focused($focused)
                     .onSubmit(add)
                     .padding(.horizontal, 8)
@@ -603,12 +603,12 @@ struct RemindersWidget: View {
             if size == .large {
                 // Room to spare: the due date sits beside the title.
                 Text(item.title)
-                    .font(.system(size: 12))
+                    .font(.system(size: TextSize.body))
                     .lineLimit(1)
                 Spacer(minLength: 2)
                 if let label = item.dueLabel(at: now) {
                     Text(label)
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: TextSize.caption, weight: .medium))
                         .foregroundStyle(overdue ? Theme.danger : Theme.tertiary)
                         .lineLimit(1)
                         .fixedSize()
@@ -617,11 +617,11 @@ struct RemindersWidget: View {
                 // Narrow column: give the title the full width, date underneath.
                 VStack(alignment: .leading, spacing: 0) {
                     Text(item.title)
-                        .font(.system(size: 12))
+                        .font(.system(size: TextSize.body))
                         .lineLimit(1)
                     if let label = item.dueLabel(at: now) {
                         Text(label)
-                            .font(.system(size: 9, weight: .medium))
+                            .font(.system(size: TextSize.caption, weight: .medium))
                             .foregroundStyle(overdue ? Theme.danger : Theme.tertiary)
                             .lineLimit(1)
                     }
@@ -656,11 +656,11 @@ struct ClipboardWidget: View {
         } else if clipboard.access == .needsPermission {
             VStack(spacing: 6) {
                 Image(systemName: "doc.on.clipboard")
-                    .font(.system(size: 20, weight: .medium))
+                    .font(.system(size: TextSize.title, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
                 if size != .short {
                     Text("Set TopShelf to Always Allow under Paste from Other Apps")
-                        .font(.system(size: 10))
+                        .font(.system(size: TextSize.caption))
                         .foregroundStyle(Theme.secondary)
                         .multilineTextAlignment(.center)
                 }
@@ -691,7 +691,7 @@ struct ClipboardWidget: View {
                 if size != .short {
                     HStack {
                         Text("Click to copy · memory only")
-                            .font(.system(size: 9))
+                            .font(.system(size: TextSize.caption))
                             .foregroundStyle(Theme.tertiary)
                             .lineLimit(1)
                         Spacer(minLength: 2)
@@ -705,10 +705,10 @@ struct ClipboardWidget: View {
     private func message(_ symbol: String, _ text: String) -> some View {
         VStack(spacing: 6) {
             Image(systemName: symbol)
-                .font(.system(size: 20, weight: .medium))
+                .font(.system(size: TextSize.title, weight: .medium))
                 .foregroundStyle(Theme.tertiary)
             Text(text)
-                .font(.system(size: 11))
+                .font(.system(size: TextSize.label))
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)
         }
@@ -725,17 +725,17 @@ private struct ClipRow: View {
             leading
                 .frame(width: 22, height: 22)
             Text(item.preview)
-                .font(.system(size: 11))
+                .font(.system(size: TextSize.label))
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 4)
             if copied {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: TextSize.caption, weight: .bold))
                     .foregroundStyle(Theme.success)
             } else {
                 Text(InboxRow.shortTime(item.date))
-                    .font(.system(size: 9))
+                    .font(.system(size: TextSize.caption))
                     .foregroundStyle(Theme.tertiary)
                     .fixedSize()
             }
@@ -760,7 +760,7 @@ private struct ClipRow: View {
                 .aspectRatio(contentMode: .fit)
         case .text(let text):
             Image(systemName: URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines))?.scheme?.hasPrefix("http") == true ? "link" : "text.alignleft")
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: TextSize.label, weight: .medium))
                 .foregroundStyle(Theme.secondary)
         }
     }
