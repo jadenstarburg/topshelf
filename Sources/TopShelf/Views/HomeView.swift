@@ -50,8 +50,8 @@ struct HomeView: View {
                     ForEach(column.slots) { slot in
                         WidgetHost(slot: slot, state: state, layout: layout, model: model)
                     }
-                    // A lone small widget keeps its half height.
-                    if column.slots.count == 1, column.slots[0].size == .small {
+                    // A lone short widget keeps its half height.
+                    if column.slots.count == 1, column.slots[0].size == .short {
                         Color.clear
                     }
                 }
@@ -82,10 +82,19 @@ private struct WidgetHeightKey: EnvironmentKey {
     static let defaultValue: CGFloat = 160
 }
 
+/// The same for width: a Small widget is about 120 pt wide inside, a Wide one 450.
+private struct WidgetWidthKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 170
+}
+
 extension EnvironmentValues {
     var widgetHeight: CGFloat {
         get { self[WidgetHeightKey.self] }
         set { self[WidgetHeightKey.self] = newValue }
+    }
+    var widgetWidth: CGFloat {
+        get { self[WidgetWidthKey.self] }
+        set { self[WidgetWidthKey.self] = newValue }
     }
 }
 
@@ -101,6 +110,7 @@ struct WidgetHost: View {
         GeometryReader { proxy in
             content
                 .environment(\.widgetHeight, max(0, proxy.size.height - 20))
+                .environment(\.widgetWidth, max(0, proxy.size.width - 20))
                 .padding(10)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -146,10 +156,27 @@ struct WidgetHost: View {
                 .lineLimit(1)
             HStack(spacing: 2) {
                 IconButton(symbol: "chevron.left", size: 11, help: "Move left") { layout.move(slot.id, by: -1) }
-                if slot.kind.sizes.count > 1 {
-                    PillButton(title: slot.size.label) { layout.cycleSize(slot.id) }
-                        .help("Change size")
+                Menu {
+                    ForEach(WidgetSize.allCases, id: \.self) { size in
+                        Button {
+                            layout.setSize(slot.id, to: size)
+                        } label: {
+                            if size == slot.size {
+                                Label("\(size.label) – \(size.detail)", systemImage: "checkmark")
+                            } else {
+                                Text("\(size.label) – \(size.detail)")
+                            }
+                        }
+                        .disabled(size != slot.size && !layout.fits(slot.id, as: size))
+                    }
+                } label: {
+                    PillButtonLabel(title: slot.size.label, symbol: "chevron.up.chevron.down")
                 }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Change size")
                 IconButton(symbol: "chevron.right", size: 11, help: "Move right") { layout.move(slot.id, by: 1) }
                 IconButton(symbol: "trash", size: 11, tint: Theme.danger, help: "Remove") { layout.remove(slot.id) }
             }
@@ -209,24 +236,22 @@ struct HomePager: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(Array(layout.pages.enumerated()), id: \.element.id) { index, page in
-                let selected = index == layout.pageIndex
-                Button {
-                    layout.select(index)
-                } label: {
-                    Text(page.name.isEmpty ? "Page \(index + 1)" : page.name)
-                        .font(.system(size: 10, weight: .semibold))
-                        .lineLimit(1)
-                        .foregroundStyle(selected ? Color.white : Theme.tertiary)
-                        .padding(.horizontal, 8)
-                        .frame(height: 20)
-                        .frame(maxWidth: 76)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .background(selected ? Theme.cardStrong : Color.clear, in: Capsule())
-                        .contentShape(Capsule())
+            // Many pages scroll sideways instead of pushing the header (and with
+            // it the whole island) wider than its frame.
+            ViewThatFits(in: .horizontal) {
+                pageRow
+                ScrollViewReader { reader in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        pageRow
+                    }
+                    .defaultScrollAnchor(.trailing)
+                    .onChange(of: layout.pageIndex) { _, index in
+                        guard layout.pages.indices.contains(index) else { return }
+                        withAnimation(.easeOut(duration: 0.2)) { reader.scrollTo(layout.pages[index].id) }
+                    }
                 }
-                .buttonStyle(.plain)
             }
+            .fixedSize(horizontal: false, vertical: true)
             IconButton(
                 symbol: layout.editing ? "checkmark.circle.fill" : "slider.horizontal.3",
                 size: 11,
@@ -236,6 +261,33 @@ struct HomePager: View {
                 layout.editing.toggle()
             }
         }
+    }
+
+    private var pageRow: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(layout.pages.enumerated()), id: \.element.id) { index, page in
+                pageButton(page, index: index).id(page.id)
+            }
+        }
+    }
+
+    private func pageButton(_ page: HomePage, index: Int) -> some View {
+        let selected = index == layout.pageIndex
+        return Button {
+            layout.select(index)
+        } label: {
+            Text(page.name.isEmpty ? "Page \(index + 1)" : page.name)
+                .font(.system(size: 10, weight: .semibold))
+                .lineLimit(1)
+                .foregroundStyle(selected ? Color.white : Theme.tertiary)
+                .padding(.horizontal, 8)
+                .frame(height: 20)
+                .frame(maxWidth: 76)
+                .fixedSize(horizontal: true, vertical: false)
+                .background(selected ? Theme.cardStrong : Color.clear, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -250,21 +302,23 @@ struct NowPlayingView: View {
     @ObservedObject var outputs: AudioOutputModel
     var size: WidgetSize = .large
     @Environment(\.widgetHeight) private var height
+    @Environment(\.widgetWidth) private var width
     @State private var choosingOutput = false
+
+    /// Narrow and medium widgets (say, beside the wide calendar) stack instead:
+    /// the artwork across the top, the title under it, then a slim bar and the
+    /// controls. Short ones keep the side-by-side layout, which needs less height.
+    private var stacked: Bool { width < 300 && size != .short && height >= 120 }
 
     var body: some View {
         if let track = model.track {
-            VStack(alignment: .leading, spacing: 10) {
-                heading(track)
-                if choosingOutput {
-                    outputList
-                } else {
-                    Spacer(minLength: 0)
-                    PlaybackBar(model: model, track: track)
-                    controls(track)
-                }
+            if choosingOutput {
+                outputList
+            } else if stacked {
+                stackedLayout(track)
+            } else {
+                sideBySide(track)
             }
-            .animation(.snappy(duration: 0.22), value: choosingOutput)
         } else {
             VStack(spacing: 8) {
                 Image(systemName: "music.note")
@@ -280,6 +334,86 @@ struct NowPlayingView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    private func stackedLayout(_ track: Track) -> some View {
+        let tint = model.artworkColor.map { Color(nsColor: $0) }
+        // Everything under the artwork takes about 92 pt; the artwork gets the rest.
+        let artHeight = max(36, height - 92)
+        return VStack(alignment: .leading, spacing: 6) {
+            Button(action: model.openPlayer) {
+                ZStack(alignment: .bottomTrailing) {
+                    if let image = model.artwork {
+                        Image(nsImage: image)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: width, height: artHeight)
+                            .clipped()
+                    } else {
+                        (tint ?? Theme.cardStrong)
+                            .overlay(Image(systemName: "music.note").font(.system(size: 22, weight: .medium)).foregroundStyle(Theme.secondary))
+                    }
+                    EqualizerBars(playing: track.isPlaying, color: .white)
+                        .frame(height: 12)
+                        .padding(6)
+                        .shadow(color: .black.opacity(0.5), radius: 3)
+                }
+                .frame(width: width, height: artHeight)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Open the player")
+            .shadow(color: (tint ?? .clear).opacity(track.isPlaying ? 0.5 : 0.2), radius: 10)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(track.title)
+                    .font(.system(size: 13, weight: .bold))
+                    .lineLimit(1)
+                Text(track.artist.isEmpty ? " " : track.artist)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.secondary)
+                    .lineLimit(1)
+            }
+            PlaybackBar(model: model, track: track, showsTimes: width >= 200)
+            // Four equal slots, so the row never outgrows a narrow widget.
+            HStack(spacing: 0) {
+                slot("backward.fill", 13, "Previous", model.previous)
+                slot(track.isPlaying ? "pause.fill" : "play.fill", 19, "Play / Pause", model.togglePlayPause)
+                slot("forward.fill", 13, "Next", model.next)
+                slot(outputs.current?.symbol ?? "speaker.wave.2", 12, "Sound output: \(outputs.current?.name ?? "unknown")") {
+                    outputs.refresh()
+                    choosingOutput = true
+                }
+            }
+        }
+    }
+
+    private func slot(_ symbol: String, _ size: CGFloat, _ help: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 26)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+
+    private func outputButton(size: CGFloat) -> some View {
+        IconButton(symbol: outputs.current?.symbol ?? "speaker.wave.2", size: size, help: "Sound output: \(outputs.current?.name ?? "unknown")") {
+            outputs.refresh()
+            choosingOutput = true
+        }
+    }
+
+    private func sideBySide(_ track: Track) -> some View {
+            VStack(alignment: .leading, spacing: 10) {
+                heading(track)
+                Spacer(minLength: 0)
+                PlaybackBar(model: model, track: track)
+                controls(track)
+            }
     }
 
     private var artworkSide: CGFloat { size == .large && height >= 150 ? 58 : 46 }
@@ -330,10 +464,7 @@ struct NowPlayingView: View {
             Spacer(minLength: 4)
             IconButton(symbol: "forward.fill", size: 18, help: "Next", action: model.next)
             Spacer(minLength: 4)
-            IconButton(symbol: outputs.current?.symbol ?? "speaker.wave.2", size: 14, help: "Sound output: \(outputs.current?.name ?? "unknown")") {
-                outputs.refresh()
-                choosingOutput = true
-            }
+            outputButton(size: 14)
         }
     }
 
@@ -389,6 +520,8 @@ struct NowPlayingView: View {
 struct PlaybackBar: View {
     @ObservedObject var model: NowPlayingModel
     let track: Track
+    /// Elapsed and remaining either side; off in a narrow widget.
+    var showsTimes = true
     @State private var dragFraction: Double?
 
     var body: some View {
@@ -399,8 +532,10 @@ struct PlaybackBar: View {
             let fraction = dragFraction ?? live
 
             HStack(spacing: 10) {
-                Text(Self.clock(fraction * duration))
-                    .frame(minWidth: 30, alignment: .leading)
+                if showsTimes {
+                    Text(Self.clock(fraction * duration))
+                        .frame(minWidth: 30, alignment: .leading)
+                }
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.white.opacity(0.15))
@@ -426,8 +561,10 @@ struct PlaybackBar: View {
                     .animation(.snappy(duration: 0.15), value: dragFraction == nil)
                 }
                 .frame(height: 14)
-                Text(duration > 0 ? "−" + Self.clock(duration - fraction * duration) : "–:––")
-                    .frame(minWidth: 34, alignment: .trailing)
+                if showsTimes {
+                    Text(duration > 0 ? "−" + Self.clock(duration - fraction * duration) : "–:––")
+                        .frame(minWidth: 34, alignment: .trailing)
+                }
             }
             .font(.system(size: 11, weight: .medium).monospacedDigit())
             .foregroundStyle(Theme.secondary)
@@ -536,6 +673,7 @@ struct EventRow: View {
     let now: Date
     let prominent: Bool
     var compact = false
+    @Environment(\.widgetWidth) private var width
 
     private var timing: String {
         if event.start <= now {
@@ -553,6 +691,10 @@ struct EventRow: View {
 
     var body: some View {
         let soon = event.start.timeIntervalSince(now) < 10 * 60
+        // In a Small (narrow) widget the Join button moves onto the timing line,
+        // so the title keeps the full width.
+        let narrow = width < 160
+        let join = (soon || prominent) ? event.joinURL : nil
         HStack(spacing: 8) {
             RoundedRectangle(cornerRadius: 2)
                 .fill(Color(nsColor: event.color))
@@ -564,16 +706,28 @@ struct EventRow: View {
                 HStack(spacing: 4) {
                     Text(timing)
                         .foregroundStyle(soon ? Theme.attention : Theme.secondary)
-                    if prominent, !compact {
+                    if prominent, !compact, !narrow {
                         Text("· \(event.start.formatted(date: .omitted, time: .shortened))–\(event.end.formatted(date: .omitted, time: .shortened))")
                             .foregroundStyle(Theme.tertiary)
+                    }
+                    if narrow, let url = join {
+                        Spacer(minLength: 2)
+                        Button { NSWorkspace.shared.open(url) } label: {
+                            Image(systemName: "video.fill")
+                                .font(.system(size: 8, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 22, height: 14)
+                                .background(Theme.accent, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Join")
                     }
                 }
                 .font(.system(size: 10, weight: .medium))
                 .lineLimit(1)
             }
-            Spacer(minLength: 4)
-            if let url = event.joinURL, soon || prominent {
+            Spacer(minLength: narrow ? 0 : 4)
+            if !narrow, let url = join {
                 PillButton(title: compact ? "" : "Join", symbol: "video.fill", tint: Theme.accent) {
                     NSWorkspace.shared.open(url)
                 }

@@ -92,7 +92,7 @@ struct TimerWidget: View {
                 .monospacedDigit()
                 .foregroundStyle(done ? Theme.success : TimerWidget.orange)
                 .contentTransition(.numericText(countsDown: true))
-            if size == .small || height < 110 {
+            if size == .short || height < 110 {
                 HStack(spacing: 10) {
                     readout.font(.system(size: 24, weight: .semibold))
                     Spacer(minLength: 0)
@@ -148,7 +148,7 @@ struct TimerWidget: View {
             case .finished:
                 startPill("Again", action: timer.reset)
             }
-            if timer.phase == .idle, size != .small, height >= 110 {
+            if timer.phase == .idle, size != .short, height >= 110 {
                 IconButton(symbol: "gearshape.fill", size: 13, tint: showPresets ? TimerWidget.orange : Theme.secondary, help: "Presets") {
                     showPresets.toggle()
                 }
@@ -233,20 +233,23 @@ struct WeatherWidget: View {
     let size: WidgetSize
     @Environment(\.widgetHeight) private var height
 
+    /// Large and Wide show the full set and a row of hours (Wide shows more of them).
+    private var isBig: Bool { size == .large || size == .wide }
+
     private func degrees(_ value: Double) -> String {
         "\(Int(value.rounded()))°"
     }
 
     var body: some View {
         if let now = weather.snapshot {
-            VStack(alignment: .leading, spacing: size == .small ? 3 : 7) {
+            VStack(alignment: .leading, spacing: size == .short ? 3 : 7) {
                 HStack(alignment: .center, spacing: 8) {
                     Image(systemName: WeatherModel.symbol(code: now.code, isDay: now.isDay))
                         .symbolRenderingMode(.multicolor)
-                        .font(.system(size: size == .small ? 22 : 28))
+                        .font(.system(size: size == .short ? 22 : 28))
                     VStack(alignment: .leading, spacing: 0) {
                         Text(degrees(now.temperature))
-                            .font(.system(size: size == .small ? 22 : 28, weight: .semibold))
+                            .font(.system(size: size == .short ? 22 : 28, weight: .semibold))
                         Text(WeatherModel.summary(code: now.code))
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(Theme.secondary)
@@ -255,7 +258,7 @@ struct WeatherWidget: View {
                     Spacer(minLength: 0)
                 }
                 // The city is the first thing to go when a small widget is short on height.
-                if size != .small || height >= 62 {
+                if size != .short || height >= 62 {
                     Text(prefs.weatherCity)
                         .font(.system(size: 10))
                         .foregroundStyle(Theme.tertiary)
@@ -268,7 +271,7 @@ struct WeatherWidget: View {
                     if let chance = now.precipitation {
                         Label("\(chance)%", systemImage: "drop.fill")
                     }
-                    if size == .large {
+                    if isBig {
                         Label("Feels \(degrees(now.feelsLike))", systemImage: "figure.run")
                         Label("\(Int(now.wind.rounded())) \(prefs.weatherCelsius ? "km/h" : "mph")", systemImage: "wind")
                     }
@@ -277,7 +280,7 @@ struct WeatherWidget: View {
                 .foregroundStyle(Theme.secondary)
                 .lineLimit(1)
 
-                if size == .medium {
+                if (size == .medium || size == .narrow) {
                     HStack(spacing: 8) {
                         Label("Feels \(degrees(now.feelsLike))", systemImage: "figure.run")
                         Label("\(Int(now.wind.rounded())) \(prefs.weatherCelsius ? "km/h" : "mph")", systemImage: "wind")
@@ -287,10 +290,10 @@ struct WeatherWidget: View {
                     .lineLimit(1)
                 }
                 // The forecast shows only as far as the height allows.
-                if size == .large, height >= 150 {
+                if isBig, height >= 150 {
                     Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
                     hourly(now, rows: 0)
-                } else if size == .medium, height >= 128 {
+                } else if (size == .medium || size == .narrow), height >= 128 {
                     Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
                     hourly(now, rows: max(1, Int((height - 106) / 18)))
                 }
@@ -317,9 +320,9 @@ struct WeatherWidget: View {
     /// The next few hours: a column when narrow, a row when the widget is large.
     @ViewBuilder
     private func hourly(_ now: WeatherSnapshot, rows: Int) -> some View {
-        if size == .large {
+        if isBig {
             HStack(spacing: 0) {
-                ForEach(now.hours.prefix(6)) { hour in
+                ForEach(now.hours.prefix(size == .wide ? 10 : 6)) { hour in
                     VStack(spacing: 3) {
                         Text(hour.date.formatted(.dateTime.hour()))
                             .foregroundStyle(Theme.tertiary)
@@ -388,16 +391,29 @@ struct ShelfWidget: View {
                             }
                         }
                     }
-                    if size != .small {
-                        HStack {
-                            Text("Drag out to use · right-click for more")
-                                .font(.system(size: 9))
-                                .foregroundStyle(Theme.tertiary)
-                                .lineLimit(1)
-                            Spacer(minLength: 2)
-                            PillButton(title: "AirDrop", symbol: "dot.radiowaves.up.forward") { shelf.airDrop(shelf.items) }
-                                .help("Send everything on the shelf with AirDrop")
-                            PillButton(title: "Clear", action: shelf.clear)
+                    if size != .short {
+                        // Hint and labelled buttons when there's room, icons when narrow.
+                        ViewThatFits(in: .horizontal) {
+                            HStack {
+                                Text("Drag out to use · right-click for more")
+                                    .font(.system(size: 9))
+                                    .foregroundStyle(Theme.tertiary)
+                                    .lineLimit(1)
+                                    .fixedSize()
+                                Spacer(minLength: 2)
+                                airDropButton
+                                PillButton(title: "Clear", action: shelf.clear)
+                            }
+                            HStack {
+                                Spacer(minLength: 0)
+                                airDropButton
+                                PillButton(title: "Clear", action: shelf.clear)
+                            }
+                            HStack(spacing: 2) {
+                                Spacer(minLength: 0)
+                                IconButton(symbol: "dot.radiowaves.up.forward", size: 11, help: "AirDrop everything on the shelf") { shelf.airDrop(shelf.items) }
+                                IconButton(symbol: "trash", size: 11, help: "Clear the shelf", action: shelf.clear)
+                            }
                         }
                     }
                 }
@@ -414,6 +430,11 @@ struct ShelfWidget: View {
             shelf.add(providers: providers)
             return true
         }
+    }
+
+    private var airDropButton: some View {
+        PillButton(title: "AirDrop", symbol: "dot.radiowaves.up.forward") { shelf.airDrop(shelf.items) }
+            .help("Send everything on the shelf with AirDrop")
     }
 }
 
@@ -546,7 +567,7 @@ struct RemindersWidget: View {
                     }
                 }
             }
-            if size != .small {
+            if size != .short {
                 TextField("Add: \"call vet tomorrow 3pm\"", text: $draft)
                     .textFieldStyle(.plain)
                     .font(.system(size: 11))
@@ -634,7 +655,7 @@ struct ClipboardWidget: View {
                 Image(systemName: "doc.on.clipboard")
                     .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
-                if size != .small {
+                if size != .short {
                     Text("Set TopShelf to Always Allow under Paste from Other Apps")
                         .font(.system(size: 10))
                         .foregroundStyle(Theme.secondary)
@@ -664,7 +685,7 @@ struct ClipboardWidget: View {
                         }
                     }
                 }
-                if size != .small {
+                if size != .short {
                     HStack {
                         Text("Click to copy · memory only")
                             .font(.system(size: 9))
@@ -713,6 +734,7 @@ private struct ClipRow: View {
                 Text(InboxRow.shortTime(item.date))
                     .font(.system(size: 9))
                     .foregroundStyle(Theme.tertiary)
+                    .fixedSize()
             }
         }
         .padding(.horizontal, 6)

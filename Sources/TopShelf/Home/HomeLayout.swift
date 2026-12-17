@@ -43,44 +43,59 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
     }
 
     /// Sizes this widget supports; the first is what you get when adding it.
-    var sizes: [WidgetSize] {
+    /// Every widget comes in every size; this is the one it starts at.
+    var defaultSize: WidgetSize {
         switch self {
-        case .music: return [.large, .medium]
-        case .calendar: return [.large, .medium]
-        case .agents: return [.medium, .large, .small]
-        case .inbox: return [.medium, .large, .small]
-        case .reminders: return [.medium, .large, .small]
-        case .duet: return [.medium, .large, .small]
-        case .timer: return [.medium, .large, .small]
-        case .weather: return [.medium, .small, .large]
-        case .shelf: return [.medium, .large, .small]
-        case .clipboard: return [.medium, .large, .small]
-        case .agenda: return [.wide, .large, .medium]
+        case .music: return .medium
+        case .calendar: return .large
+        case .agenda: return .wide
+        default: return .medium
         }
+    }
+
+    /// The default first, then smallest to largest.
+    var sizes: [WidgetSize] {
+        [defaultSize] + WidgetSize.allCases.filter { $0 != defaultSize }
     }
 }
 
-/// small = half height (two stack in one column), medium = full height,
-/// large = full height and wider, wide = full height and most of the island
-/// (room for a month grid beside a list).
-enum WidgetSize: String, Codable {
-    case small, medium, large, wide
+/// short = half height (two stack in one column), small = full height but
+/// narrow, medium = full height, large = full height and wider, wide = most of
+/// the island (room for a month grid beside a list, or artwork beside controls).
+/// `short` keeps the raw value "small" it had before Small meant narrow, so
+/// saved layouts keep their sizes.
+enum WidgetSize: String, Codable, CaseIterable {
+    case short = "small"
+    case narrow
+    case medium, large, wide
 
     var label: String {
         switch self {
-        case .small: return "Small"
-        case .wide: return "Wide"
+        case .short: return "Short"
+        case .narrow: return "Small"
         case .medium: return "Medium"
         case .large: return "Large"
+        case .wide: return "Wide"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .short: return "Half height; two stack"
+        case .narrow: return "Full height, narrow"
+        case .medium: return "Full height"
+        case .large: return "Full height, wider"
+        case .wide: return "Most of the island"
         }
     }
 
     /// Relative column width.
     var units: CGFloat {
         switch self {
-        case .wide: return 5
+        case .narrow: return 1.5
+        case .short, .medium: return 2
         case .large: return 3
-        default: return 2
+        case .wide: return 5
         }
     }
 }
@@ -233,9 +248,8 @@ final class HomeLayout: ObservableObject {
     }
 
     private func smallestSize(of kind: WidgetKind) -> WidgetSize {
-        if kind.sizes.contains(.small) { return .small }
-        if kind.sizes.contains(.medium) { return .medium }
-        return .large
+        // Two shorts share a column, so that's the least room a widget can take.
+        .short
     }
 
     func add(_ kind: WidgetKind) {
@@ -264,22 +278,19 @@ final class HomeLayout: ObservableObject {
         pages[index].slots.swapAt(from, to)
     }
 
-    /// Steps through the sizes the widget supports, skipping any that would overflow the page.
-    func cycleSize(_ slotID: UUID) {
+    /// Whether the widget could take `size` without overflowing its page.
+    func fits(_ slotID: UUID, as size: WidgetSize) -> Bool {
         guard let index = currentIndex,
+              let position = pages[index].slots.firstIndex(where: { $0.id == slotID }) else { return false }
+        var trial = pages[index]
+        trial.slots[position].size = size
+        return units(of: trial) <= HomeLayout.maxUnits
+    }
+
+    func setSize(_ slotID: UUID, to size: WidgetSize) {
+        guard fits(slotID, as: size), let index = currentIndex,
               let position = pages[index].slots.firstIndex(where: { $0.id == slotID }) else { return }
-        let slot = pages[index].slots[position]
-        let sizes = slot.kind.sizes
-        guard let current = sizes.firstIndex(of: slot.size) else { return }
-        for step in 1..<max(sizes.count, 2) {
-            let candidate = sizes[(current + step) % sizes.count]
-            var trial = pages[index]
-            trial.slots[position].size = candidate
-            if units(of: trial) <= HomeLayout.maxUnits {
-                pages[index] = trial
-                return
-            }
-        }
+        pages[index].slots[position].size = size
     }
 
     /// Shows the page that has `kind`, adding the widget somewhere if no page has it yet.
@@ -299,14 +310,14 @@ final class HomeLayout: ObservableObject {
         pageIndex = pages.count - 1
     }
 
-    /// Packs a page into columns: consecutive small widgets pair up and stack.
+    /// Packs a page into columns: consecutive short widgets pair up and stack.
     func columns(for page: HomePage) -> [WidgetColumn] {
         var columns: [WidgetColumn] = []
         for slot in page.slots {
-            if slot.size == .small,
+            if slot.size == .short,
                let last = columns.last,
                last.slots.count == 1,
-               last.slots[0].size == .small {
+               last.slots[0].size == .short {
                 columns[columns.count - 1].slots.append(slot)
             } else {
                 columns.append(WidgetColumn(id: slot.id, slots: [slot], units: slot.size.units))

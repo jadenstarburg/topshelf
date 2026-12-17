@@ -50,19 +50,36 @@ struct PillButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
-                if let symbol {
-                    Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
-                }
-                Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1)
-            }
-            .foregroundStyle(foreground)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(tint, in: Capsule())
-            .contentShape(Capsule())
+            PillButtonLabel(title: title, symbol: symbol, tint: tint, foreground: foreground, trailing: false)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// PillButton's look, for a Menu's label.
+struct PillButtonLabel: View {
+    let title: String
+    var symbol: String?
+    var tint: Color = Theme.cardStrong
+    var foreground: Color = .white
+    /// Symbol after the title (a dropdown's chevrons) rather than before.
+    var trailing = true
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if let symbol, !trailing {
+                Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
+            }
+            Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1)
+            if let symbol, trailing {
+                Image(systemName: symbol).font(.system(size: 8, weight: .bold))
+            }
+        }
+        .foregroundStyle(foreground)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(tint, in: Capsule())
+        .contentShape(Capsule())
     }
 }
 
@@ -589,6 +606,7 @@ struct ExpandedView: View {
     private var header: some View {
         HStack(spacing: 2) {
             DateBadge()
+                .fixedSize()
             // Leave the middle free: on a notched Mac that's where the camera housing is.
             Spacer(minLength: state.notchSize.width + 12)
             if state.tab == .home, !state.fileDrag {

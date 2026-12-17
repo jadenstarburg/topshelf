@@ -431,11 +431,24 @@ struct DuetWidget: View {
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.secondary)
                 }
-                Text("Claude Duet")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Theme.secondary)
-                Spacer(minLength: 2)
-                PillButton(title: "Open", symbol: "arrow.up.forward.app", tint: Theme.accent, action: inbox.openDuet)
+                // Name and a labelled button when there's room; just the button when narrow.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        Text("Claude Duet")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Theme.secondary)
+                            .lineLimit(1)
+                            .fixedSize()
+                        Spacer(minLength: 2)
+                        PillButton(title: "Open", symbol: "arrow.up.forward.app", tint: Theme.accent, action: inbox.openDuet)
+                            .fixedSize()
+                    }
+                    HStack {
+                        Spacer(minLength: 0)
+                        PillButton(title: "Open", symbol: "arrow.up.forward.app", tint: Theme.accent, action: inbox.openDuet)
+                            .fixedSize()
+                    }
+                }
             }
             if replies.isEmpty {
                 Text(inbox.notificationsReadable || inbox.usesSampleData
@@ -448,11 +461,11 @@ struct DuetWidget: View {
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 6) {
-                        ForEach(replies.prefix(size == .small ? 1 : 4)) { reply in
+                        ForEach(replies.prefix(size == .short ? 1 : 4)) { reply in
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(reply.text.isEmpty ? reply.headline : reply.text)
                                     .font(.system(size: 12))
-                                    .lineLimit(size == .small ? 2 : 5)
+                                    .lineLimit(size == .short ? 2 : 5)
                                     .fixedSize(horizontal: false, vertical: true)
                                 Text(InboxRow.shortTime(reply.date))
                                     .font(.system(size: 9, weight: .medium))

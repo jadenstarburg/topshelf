@@ -98,6 +98,8 @@ final class SmokeTest {
         delay += 2
 
         let layout = model.layout
+        // Sample pages are added below; never save them over the real layout.
+        layout.persists = false
         let notch = model.notch
         let steps: [(String, () -> Void)] = [
             ("home", {
@@ -107,12 +109,11 @@ final class SmokeTest {
             ("home-tools", { layout.select(1) }),
             ("home-more", {
                 // A sample-only page for the widgets that aren't on the default pages.
-                layout.persists = false
                 layout.pages.append(HomePage(name: "More", slots: [
                     WidgetSlot(kind: .duet, size: .medium),
                     WidgetSlot(kind: .inbox, size: .large),
-                    WidgetSlot(kind: .reminders, size: .small),
-                    WidgetSlot(kind: .weather, size: .small),
+                    WidgetSlot(kind: .reminders, size: .short),
+                    WidgetSlot(kind: .weather, size: .short),
                 ]))
                 layout.select(layout.pages.count - 1)
             }),
@@ -134,10 +135,29 @@ final class SmokeTest {
             ("home-clipboard", {
                 layout.pages.append(HomePage(name: "Clip", slots: [
                     WidgetSlot(kind: .clipboard, size: .large),
-                    WidgetSlot(kind: .clipboard, size: .small),
+                    WidgetSlot(kind: .clipboard, size: .short),
                 ]))
                 layout.select(layout.pages.count - 1)
             }),
+            // Every widget at Small (narrow), then each one Wide beside two Mediums.
+            ("sizes-small-1", {
+                layout.pages.append(HomePage(name: "Small 1", slots: [.music, .calendar, .agents, .inbox, .reminders, .duet].map { WidgetSlot(kind: $0, size: .narrow) }))
+                layout.select(layout.pages.count - 1)
+            }),
+            ("sizes-small-2", {
+                layout.pages.append(HomePage(name: "Small 2", slots: [.timer, .weather, .agenda, .clipboard, .shelf].map { WidgetSlot(kind: $0, size: .narrow) }))
+                layout.select(layout.pages.count - 1)
+            }),
+            ("sizes-short", {
+                layout.pages.append(HomePage(name: "Short", slots: [.music, .calendar, .agents, .inbox, .duet, .timer, .agenda, .shelf].map { WidgetSlot(kind: $0, size: .short) }))
+                layout.select(layout.pages.count - 1)
+            }),
+        ] + SmokeTest.widePages.map { kinds in
+            ("sizes-wide-\(kinds[0].rawValue)", {
+                layout.pages.append(HomePage(name: "Wide", slots: [WidgetSlot(kind: kinds[0], size: .wide)] + kinds.dropFirst().map { WidgetSlot(kind: $0, size: .medium) }))
+                layout.select(layout.pages.count - 1)
+            })
+        } + [
             ("home-edit", {
                 layout.select(0)
                 layout.editing = true
@@ -160,7 +180,7 @@ final class SmokeTest {
                 notch.tab = .settings
             }),
         ]
-        for (name, action) in steps {
+        for (name, action) in steps where SmokeTest.only.map({ name.hasPrefix($0) || name == "home" }) ?? true {
             delay += 0.3
             after(delay, action)
             delay += 1.2
@@ -326,4 +346,23 @@ final class SmokeTest {
             print("SMOKE snapshot \(name) failed: \(error.localizedDescription)")
         }
     }
+
+    /// One page per widget at Wide, with two others at Medium beside it.
+    static let widePages: [[WidgetKind]] = [
+        [.music, .agents, .calendar],
+        [.calendar, .inbox, .reminders],
+        [.reminders, .duet, .timer],
+        [.weather, .shelf, .clipboard],
+        [.agents, .weather, .music],
+        [.inbox, .timer, .shelf],
+        [.duet, .clipboard, .agenda],
+        [.timer, .calendar, .agents],
+        [.shelf, .reminders, .inbox],
+        [.clipboard, .music, .duet],
+    ]
+
+    /// TOPSHELF_SMOKE_ONLY=sizes renders just the Home steps whose names start
+    /// with that, for a quicker look while working on widgets.
+    static let only = ProcessInfo.processInfo.environment["TOPSHELF_SMOKE_ONLY"]
+
 }
